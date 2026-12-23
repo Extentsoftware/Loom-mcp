@@ -1,5 +1,7 @@
 # Loom MCP: repo catalogue MCP server
 
+[![build](https://github.com/Extentsoftware/Loom-mcp/actions/workflows/build.yml/badge.svg)](https://github.com/Extentsoftware/Loom-mcp/actions/workflows/build.yml) [MIT licence](LICENSE)
+
 An MCP server that answers "how do our repos link together?". It scans repos, extracts facts by static analysis,
 stores them in a local SQLite database, and serves them as read-only MCP tools so agents can understand the whole
 system instead of one repo at a time.
