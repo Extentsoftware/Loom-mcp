@@ -1,0 +1,377 @@
+# Loom MCP: repo catalogue MCP server
+
+An MCP server that answers "how do our repos link together?". It scans repos, extracts facts by static analysis,
+stores them in a local SQLite database, and serves them as read-only MCP tools so agents can understand the whole
+system instead of one repo at a time.
+
+## What it learns about each repo
+
+| Fact | Source |
+| --- | --- |
+| README summary | shallowest `README.md` (title and first paragraph) |
+| Hosting: `container-image`, `kubernetes`, `helm-chart`, `azure-function`, `azure-container-app`, `azure-pipeline` | Dockerfile, k8s manifests, `Chart.yaml`, Functions packages and `host.json`, bicep/yaml/tf, pipeline files |
+| `service-name` | Helm chart name. This is the in-cluster DNS name (`http://billing-api-{env}`), so it links a URL to a repo |
+| Exposed endpoints, with `external` or `internal` (pod-to-pod) | controllers, minimal APIs, Functions HTTP triggers. Internal means the route, file or controller name contains "internal" |
+| Databases, tables, stored procedures: `connects`, `read`, `write`, `exec`, `owns` | `appsettings*.json`, SQL in `.cs` and `.sql` (schema-qualified names only), `CREATE TABLE/PROC` in `db-*` repos |
+| Service Bus: publishers, consumers, subscriptions, message types | `appsettings*.json` topics and subscriptions, MassTransit `IConsumer<T>` / `Publish` / `SetEntityName`, raw `ServiceBusSender`/`Processor` |
+| Service-to-service HTTP calls | URLs in `appsettings*.json`, resolved to a repo by chart name, then host, then config section name |
+
+Everything is heuristic. A link that cannot be matched, or matches more than one repo, is left unresolved rather than
+guessed. Test projects and `appsettings.Development.json` / `.Local.json` are ignored.
+
+## MCP tools
+
+All read-only.
+
+| Tool | Use |
+| --- | --- |
+| `catalogue_list_repos(text?, hosting?)` | find a repo; one-line summary, hosting kinds, counts |
+| `catalogue_get_repo(name, unit?, full?)` | what one repo is and how it runs. The default view is compact (long lists capped, most used or most exposed first, hosting evidence left out, a `note` saying what was omitted); `full=true` returns everything |
+| `catalogue_get_readme(name, full?)` | the README. READMEs of 2,000 characters or more come back as an AI-written brief made at scan time (`kind: "brief"`); shorter ones come back whole. `full=true` always returns the whole text. The repo page still shows the full README |
+| `catalogue_get_dependencies(name, topSharedRepos?, topBusChannels?, allDatabaseObjects?)` | calls out, called by (each caller with a one-line summary), the 6 busiest bus channels (`busChannelsOmitted` counts the rest; 0 lists all), and shared database objects counted per repo with examples (top 15 repos by default; `allDatabaseObjects` lists every row) |
+| `catalogue_find_endpoints(text?, visibility?, repo?, limit?)` | which repo exposes a route |
+| `catalogue_find_database_usage(text?, repo?, limit?)` | which repos touch a table or procedure |
+| `catalogue_find_secret_usage(text?, repo?, limit?)` | which Key Vault secret names repos ask for (never values), how each was found and how sure we are |
+| `catalogue_get_servicebus_map(text?)` | who publishes and subscribes to a topic or message type |
+| `catalogue_search(text, limit?)` | free text across all of the above |
+| `catalogue_list_systems()` | repos grouped into systems (by name prefix, probable) with links between systems |
+| `catalogue_get_impact(kind, name)` | what is affected if a repo, table, topic, message type or endpoint changes |
+| `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream |
+| `catalogue_compare_repos(a, b)` | two repos side by side: shared tables, topics, dependencies, hosting |
+| `catalogue_get_recent_changes(repo?, limit?)` | what changed between scans |
+| `catalogue_get_pipeline_status(repo?, stage?)` | latest deployment per pipeline in DEV, UAT, ALT, PDN (live from Azure DevOps) |
+| `catalogue_get_promotion_readiness(repo, stage)` | what must already be deployed before promoting a repo to a stage |
+| `catalogue_get_gaps(repo?)` | where the catalogue probably knows less than it should |
+| `catalogue_get_glossary()` | plain-English meanings of the terms used |
+| `catalogue_get_scan_status()` | last scan time, repo count, failures |
+
+Service Bus channels group topics (from config) with message types (from code) where one place names both.
+`probablePublishers` are repos that name a topic only in config but publish elsewhere in code: likely, not proven.
+
+### Deployments inside a repo
+
+A repo can deploy several things (for example an API pod, a worker pod and a seeder container). The scanner finds each one from its Dockerfile, Helm chart or Azure Functions `host.json`, and names it after its chart (or its folder). It records:
+
+- **Platform**: `kubernetes` when there is a chart; `azure-container-instance` or `azure-container-app` when a pipeline that names the unit's folder runs `az container create` or `az containerapp`; `azure-function`; otherwise plain `container` (an image with no proof of where it runs).
+- **Workload**: `service`, `worker`, `cronjob`, `job` (from the chart's kinds or the container restart policy) or `container`.
+- **Which code it is built from**: the unit's project plus every project it references. Endpoints, database objects, Service Bus links and configured calls are attributed to the unit that owns the file they came from; shared projects count for every unit that uses them.
+
+The repo page shows a Deployments table and, when there is more than one, a Mermaid diagram with one box per unit inside a box for the repo, coloured by platform. `catalogue_get_repo` returns the same units. Service Bus channel views are still per repo. Local-development images under `devtools`, `samples` and `examples` are ignored.
+
+
+
+The repo diagram shows, per deployment, its callers, calls, Service Bus channels (with the other repos on each channel) and data stores (SQL databases, Elasticsearch cluster and indexes, Cosmos account/database/container, Redis). Checkboxes above it switch each kind on or off. SQL tables and stored procedures are off by default because a repo can touch dozens; each kind is capped at 12 nodes with a `+N more` node.
+
+### Data stores beyond SQL Server
+
+Besides tables and stored procedures, the scanner records Elasticsearch (the cluster, from config such as `ElasticInstanceNameFormat`, and index names from config and from `*-index` string literals in code that uses an Elastic client), Cosmos DB (account, database and container, from config and from `GetContainer("db", "container")` style calls) and Redis. A repo that references the NuGet package but names nothing readable is shown as `(elasticsearch client)`, `(cosmos client)` or `(redis client)`. Names built at run time stay as written (`acme-{0}-elastic`). They appear on the repo page, the Database page and in `catalogue_find_database_usage` with object types `elasticsearch`, `index`, `cosmosdb`, `cosmos-database`, `cosmos-container` and `redis`.
+
+The repo page has a Deployment dropdown (and `catalogue_get_repo` a `unit` argument) that limits endpoints, data stores, bus links and calls to the code one deployment is built from.
+
+## Web explorer and chat
+
+The host also serves a Blazor Server UI at its root (for example `http://localhost:5180/`, which opens the Chat page; the repo list is at `/repos`):
+
+- **Repos** (`/`): search and filter by hosting; click a repo for its detail page, with a Mermaid diagram of who calls it, who it calls and its Service Bus channels.
+- **Service Bus** (`/bus`), **Database** (`/database`), **Endpoints** (`/endpoints`): filterable views of the same data the MCP tools return.
+- **Scan** (`/scan`): start a rescan, watch progress (repos done, failures, elapsed) and cancel it. A scan replaces the stored catalogue only when it finishes, so a cancelled or failed scan keeps the previous one. Scheduled scans show up here too.
+- **Chat** (`/chat`): an agent (Microsoft Agent Framework) over the model you choose (see below) that answers by calling this server's own MCP tools. Replies are Markdown (raw HTML is dropped, only http/https/mailto/relative links survive) and ` ```mermaid ` blocks are drawn once the reply finishes.
+
+Chat settings (section `Chat`); the explorer works without them:
+
+| Key | Meaning |
+| --- | --- |
+| `Chat:Provider` | `AzureOpenAI` (default), `OpenAI`, `OpenAICompatible` or `Anthropic`. See "Choosing the chat model" below |
+| `Chat:Endpoint` | Azure OpenAI: the resource, for example `https://my-resource.openai.azure.com`. OpenAICompatible: the base URL, for example `http://localhost:11434/v1`. OpenAI and Anthropic: only to go through a gateway |
+| `Chat:Deployment` | The model: the Azure OpenAI deployment name, or the model name for the others. It must support tool calling |
+| `Chat:ApiKey` | Needed for `OpenAI` and `Anthropic`, optional for `OpenAICompatible`. Azure OpenAI without a key signs in with `DefaultAzureCredential`. Use user-secrets, the `Chat__ApiKey` environment variable or the Settings page, never a file in the repo |
+| `Chat:Api` | `Responses` or `ChatCompletions` for the OpenAI providers. Blank: Responses for `AzureOpenAI` and `OpenAI` (reasoning models reject tools on chat completions), ChatCompletions for `OpenAICompatible` |
+| `Chat:MaxOutputTokens` | Anthropic only: the most tokens Claude may write in one reply. Default 8192 |
+| `AzureAdB2C:AgentClientId` | Optional. A second B2C app registration for MCP clients (public client, PKCE, no secret). Tokens issued to it are accepted on `/mcp`, and the discovery metadata asks clients to request its scope. Blank means only the main client ID is accepted |
+| `Chat:McpUrl` | MCP endpoint the agent calls. Must match the URL the host listens on (the Visual Studio profile uses port 5180, matching `Urls` in appsettings.json) |
+
+### Choosing the chat model
+
+| Provider | Set | Notes |
+| --- | --- | --- |
+| `AzureOpenAI` | `Chat:Endpoint`, `Chat:Deployment`, optional key | Uses the Responses API. Without a key it signs in with the app's managed identity |
+| `OpenAI` | `Chat:Deployment` (model), `Chat:ApiKey` | Responses API |
+| `OpenAICompatible` | `Chat:Endpoint` (base URL ending `/v1`), `Chat:Deployment` (model), optional key | Any server that speaks the OpenAI API: Ollama (`http://localhost:11434/v1`), LM Studio, vLLM, OpenRouter, Groq, Together, GitHub Models, Gemini's compatible endpoint, or a company gateway. Uses chat completions unless `Chat:Api` says otherwise |
+| `Anthropic` | `Chat:Deployment` (for example `claude-sonnet-4-5`), `Chat:ApiKey` | The Anthropic Messages API. Set `Chat:Endpoint` only to go through a gateway |
+
+Every answer comes from calling the catalogue's MCP tools (about 19), so the model must support tool calling and cope with several calls in a row. Small local models often do not. The provider is read when a question is asked, so a change on the Settings page applies at once.
+Tested against stand-in servers that check the request each provider sends. Not yet tried against a live Anthropic account or a local model server.
+
+Mermaid is loaded from a pinned jsDelivr URL with a subresource-integrity hash (`Components/App.razor`), so the browser needs internet access to draw diagrams; there is no vendored copy. Chat has been tested with a fake model and fake tools, not against a live Azure OpenAI deployment.
+
+## Run it
+
+```powershell
+dotnet run --project src/Loom.Mcp.Host
+```
+
+Listens on `http://localhost:5180`. MCP endpoint `/mcp` (streamable HTTP), health check `/health`.
+It scans at startup and then every `Catalogue:ScanIntervalHours` hours. A failed scan keeps the previous snapshot.
+
+Add to an agent client as an HTTP MCP server at `http://localhost:5180/mcp`.
+
+### Configuration (`appsettings.json`, section `Catalogue`)
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `Source` | `Local` | `Local` scans git clones under `LocalRoot`; `AzureDevOps` and `GitHub` read over REST, one zip per repo |
+| `LocalRoot` | `repos` | folder holding the clones |
+| `ServicePrefixes` | none | name prefixes your platform puts on repos and services (`acme` for `acme-billing-api`), separated by semicolons. They help tell your services from third-party ones and group repos into systems. Re-scan after changing |
+| `DatabasePath` | `catalogue.db` | SQLite file (a snapshot: each scan replaces it) |
+| `RunOnStartup` / `ScanIntervalHours` | `true` / `24` | scan schedule |
+| `AzureDevOps:Organization` / `Project` | none | the part after `dev.azure.com/`, and the project whose repos are scanned |
+| `AzureDevOps:Pat` | none | read-only Code PAT. Set the `AZURE_DEVOPS_PAT` environment variable. Never put it in a file |
+| `AzureDevOps:Token` | none | Entra access token, used when no PAT is set. Environment variable `AZURE_DEVOPS_TOKEN` only |
+| `AzureDevOps:MaxAttempts` / `RetryDelayMilliseconds` | `5` / `2000` | retry with backoff on network errors (DNS drop-outs, resets, timeouts) |
+| `GitHub:Owner` | none | the organisation or user whose repos are scanned (archived and empty repos are skipped) |
+| `GitHub:Token` | none | token with read access to contents. The `GITHUB_TOKEN` environment variable works too. Never put it in a file |
+| `GitHub:ApiUrl` | github.com | only for GitHub Enterprise Server, for example `https://git.example.com/api/v3` |
+
+Azure DevOps credentials are tried in this order, and resolved again for every request:
+
+1. `AzureDevOps:Pat` (`AZURE_DEVOPS_PAT`), sent as Basic auth.
+2. `AzureDevOps:Token` (`AZURE_DEVOPS_TOKEN`), a fixed Entra token. It expires after about an hour.
+3. `DefaultAzureCredential` (the default): the account signed in to Visual Studio, the Azure CLI or Azure PowerShell
+   on a developer machine, or a managed or workload identity when deployed. It refreshes tokens itself, so long scans
+   and the 24-hour schedule keep working with nothing to configure.
+
+So to scan Azure DevOps from Visual Studio or a terminal where you are signed in, just set the source:
+
+```powershell
+$env:Catalogue__Source = "AzureDevOps"
+dotnet run --project src/Loom.Mcp.Host
+```
+
+### Settings page
+
+Most of the above can be set from **Settings** in the left menu instead of files or environment variables, so someone who
+installs Loom does not need to know the configuration keys. It covers who the admin is, sign-in (B2C or any OpenID
+Connect provider), the repository source (local folder, Azure DevOps or GitHub) and the chat model (Azure OpenAI or OpenAI).
+
+- **Storage.** Values go in the same SQLite file as the catalogue. Secrets are encrypted with ASP.NET Data Protection; the key ring is
+  the `keys` folder beside the database, so both must be on the same persistent volume. They are write-only: the page shows whether a
+  secret is set, never the value. If the key ring is lost the secrets count as unset and are asked for again.
+- **Precedence.** Environment variables and App Service settings beat saved values, and the page shows those as locked.
+  Saved values beat `appsettings`. So a deployment that already sets everything by environment variable is unchanged.
+- **Restart.** Repository source, chat model, admin email and the scan are used at once. Sign-in settings and `Chat:McpUrl` need a restart; the page says so and has a **Restart now** button (App Service and Docker start the app again by themselves).
+- **Test repository source** lists the repos with the saved settings so a wrong token or owner shows up before the first scan.
+- **Change history** records who changed which setting and when, never the value.
+- Deployment and pipeline views (Promote, deployments) read Azure DevOps and say so when the source is something else.
+
+**Who can open it.** Nominate the admin with `Setup:AdminEmail` (several addresses separated by semicolons). An email address proves nothing by
+itself, so it only counts when the sign-in provider vouches for it: the user must be signed in and the provider must not mark the address
+unverified. Before that, the page asks for a **setup token**, proof that you run the server:
+
+1. First install: start Loom. It writes `Settings are not locked to an admin yet ... setup token: <token>` to the log (container log stream
+   on App Service, console locally). The token changes on every start.
+2. Open `/settings`, enter it, then set the admin email, the sign-in provider and turn sign-in on. It will not let you turn sign-in on without an admin email and provider settings, so you cannot lock everyone out by accident.
+3. Restart. From then on only the signed-in admin opens the page, and the random token stops working.
+
+Operators who want a way back in can set `LOOM_SETUP_TOKEN` (or `Setup:Token` from an environment variable or secret store). That token keeps working after setup, so treat it as a root password.
+If sign-in is misconfigured and the app will not start, set `Auth__Enabled=false`: the site is then open, but settings stay behind the setup token, so you can fix them.
+
+### Discovery plugins
+
+Each extractor (the passes that learn facts from a repo) is a plugin with its own section on the Settings page, named
+`Discovery: <name>`. Every plugin except the README reader has an **Enabled** switch, and some have options. Nothing changes until
+someone edits them: with nothing saved every plugin runs exactly as before.
+
+| Plugin (id) | Options |
+|---|---|
+| README (`readme`) | always on |
+| Hosting and pipelines (`hosting`) | extra pipeline path patterns (regex), for example `(^|/)Jenkinsfile$`. GitHub Actions workflows are recognised without a setting |
+| API endpoints (`api-endpoints`) | internal markers: the words that make a route internal (built in: `internal`) |
+| Database access (`db-access`) | the prefix of database repos (built in: `db-`), extra schemas to ignore |
+| Ownership (`ownership`) | extra CODEOWNERS locations |
+| How to run it (`run-facts`) | extra README command prefixes (go, cargo, mvn...), extra config sections to ignore |
+| Front-end config links (`frontend-config`) | extra config file name prefixes |
+| Deployment units, App settings links, Data stores, Key Vault secrets, Service Bus / MassTransit | switch on or off (turn off Key Vault and Service Bus if you do not use them) |
+
+Settings are keys such as `Discovery:hosting:Enabled` and `Discovery:db-access:OwnerRepoPrefix`, so they can also come from an environment variable.
+Lists take one value per line, and patterns are checked when saved. The panel **Try a discovery plugin on a repository** runs
+one plugin with its saved settings over one repo and shows the facts, so a pattern can be checked before a scan. A scan reads the settings once when it starts. After a
+change the Scan page says the catalogue is out of date until the next scan.
+
+Add a plugin by writing an `IDiscoveryPlugin` (an `IFactExtractor` plus an `ExtractorInfo` that names its options) in `Loom.Mcp.Core` and registering it in `Program.cs`. Its options then appear on the page by themselves.
+Plugins live in this repo only; loading them from outside is not supported.
+
+### Sign-in providers
+
+`Auth:Provider` is `Oidc` (the default) for any OpenID Connect provider (Entra ID, Google, Okta, Auth0, Keycloak and so on), or `B2C` for
+Azure AD B2C (see Deployment). For `Oidc` set `Oidc:Authority`, `Oidc:ClientId` and `Oidc:ClientSecret` (a web app registration whose redirect URI is
+`https://<host>/signin-oidc`) and optionally `Oidc:Audience` (the audience bearer tokens for `/mcp` must carry; default the client ID).
+Browsers use the code flow with PKCE. `/mcp` takes bearer tokens and the discovery metadata names your authority. `Auth:AllowedEmailDomains`
+(for example `example.com;example.org`) limits who may use the site and `/mcp` for either provider. Sign-in through GitHub itself is not supported, because GitHub is not an OpenID Connect provider.
+This path is covered by host tests but has not been run against a real provider.
+
+## Build and test
+
+```powershell
+dotnet build Loom.Mcp.slnx
+dotnet test tests/Loom.Mcp.Tests/Loom.Mcp.Tests.csproj
+```
+
+## Deployment
+
+Loom is one container. `src/Loom.Mcp.Host/Dockerfile` copies the output of `dotnet publish`, so publish first:
+
+```powershell
+dotnet publish src/Loom.Mcp.Host -c Release
+docker build -f src/Loom.Mcp.Host/Dockerfile -t <registry>/loom-mcp:<tag> .
+```
+
+Run it on any container host (Azure App Service, Container Apps, Kubernetes, a VM). `appsettings.Production.json` sets the container
+defaults: listen on port 80, any host header, sign-in on, and the SQLite file at `/home/loom/catalogue.db`. Then configure it with
+environment variables (`Section__Key`) or the Settings page.
+
+Host requirements:
+
+- **One instance only.** The catalogue is a local SQLite file, so do not scale out.
+- **Persistent storage** for the folder that holds the database and its `keys` folder (on App Service, `WEBSITES_ENABLE_APP_SERVICE_STORAGE=true`), or saved settings, answers and README briefs are lost on every restart. The scan data is rebuilt on startup.
+- **Web sockets on.** The chat page is Blazor Server.
+- **Health check path** `/health`.
+- **Outbound access** to your repository host and chat model. On Azure, a system-assigned identity works for Azure DevOps and Azure OpenAI (`DefaultAzureCredential`).
+
+Production starts with sign-in on and no admin: set `Setup__AdminEmail` at once, or use the setup token from the log, as described under Settings page.
+
+### Sign-in
+
+`Auth:Provider` picks the provider: `Oidc` (the default, any OpenID Connect provider, see above) or `B2C` (Azure AD B2C). Any signed-in user may use Loom; set
+`Auth:Permission` to also require a value in a claim (`Auth:PermissionClaim`, default `permissions`), and `Auth:AllowedEmailDomains` to limit email domains.
+The host refuses to start with sign-in on and a setting missing.
+
+- **Browser pages** use the sign-in cookie. Everything is behind it except `/health` and the sign-in and sign-out pages.
+- **`/mcp`** needs a bearer token from the same provider, for this app's client ID (or `Oidc:Audience`). Without one it answers `401` with a `WWW-Authenticate` header that points at `/.well-known/oauth-protected-resource`, which names the authority and the scope to request, so an MCP client can start sign-in itself. B2C does not offer dynamic client registration, so a client must be given the client ID. Tested with a real Azure AD B2C token from Claude Code; other providers are covered by host tests only.
+- **The chat page** calls `/mcp` on this same host with a random key made at startup, which never leaves the process.
+
+**Azure AD B2C** (`Auth:Provider` = `B2C`) needs `AzureAdB2C:Instance` (for example `https://contoso.b2clogin.com/`), `AzureAdB2C:Domain`, `AzureAdB2C:ClientId`
+and the client secret: either `AzureAdB2C:ClientSecret`, or `AzureAdB2C:KeyVaultSecretName` with `KeyVault:Name` (Azure Key Vault, read at startup with
+the app's identity, which needs `get` on secrets). `AzureAdB2C:AgentClientId` is an optional second registration (public client, PKCE) for MCP clients such as Claude Code or Cursor.
+
+**Environment names.** A `{0}` in `AzureAdB2C:Instance`, `AzureAdB2C:Domain` or `KeyVault:NameFormat` is replaced by the environment name, taken from
+`Loom:Environment`, or from the setting named by `Loom:EnvironmentKey`. It is only needed when a name uses `{0}`.
+
+### Personal access tokens
+
+For agents, scripts and CI that cannot take part in the provider's sign-in, a signed-in user can make a token on the **Access tokens** page (`/tokens`) and give it to the agent as a bearer token.
+
+- A token looks like `loom_pat_...` (256 random bits). It is shown once. Only a SHA-256 hash and the first characters are stored, in the same SQLite file as the catalogue (table `AccessTokens`).
+- It acts as its owner on `/mcp` only. It does not open the web pages, so a stolen token cannot make more tokens. It needs the same `Auth:AllowedEmailDomains` and `Auth:Permission` as a sign-in would, and it can be revoked on the page by its owner.
+- It expires after 30, 90 or 365 days (`Auth:PersonalTokenMaxDays` caps this, default 365). A user may hold 20 active tokens. The page shows when each was last used.
+- `Auth:PersonalTokens` (default `true`) turns the feature off. Sign-in must be on, because a token is tied to the signed-in user's email address.
+- Treat a token like a password: the catalogue names repos, endpoints, database objects and secret names. Revoke it if it leaks. The `loom_pat_` prefix lets secret scanners find it.
+
+Use it from Claude Code:
+
+```powershell
+claude mcp add --transport http -s user loom https://<host>/mcp --header "Authorization: Bearer <token>"
+```
+
+Other clients take the same header, for example Cursor's `mcp.json` entry `"headers": { "Authorization": "Bearer <token>" }`.
+
+### App registrations for Azure hosting
+
+Loom needs up to two app registrations in your identity provider. Replace `<host>` with the host name of the deployed app (for example `my-loom.azurewebsites.net`).
+
+**1. Web registration, for the browser pages and the chat.** Required.
+
+1. Create an app registration (Azure AD B2C: *App registrations*, accounts in any identity provider; Entra ID: single tenant is usual).
+2. Add a **Web** redirect URI `https://<host>/signin-oidc`. For local runs also add the exact URL you use, for example `https://localhost:5261/signin-oidc`.
+   The host name must match the address people browse to.
+3. Create a **client secret** and keep it for the next step. It can be rotated later.
+4. Grant admin consent to `openid` and `offline_access` (B2C), or to `openid` and `profile` (Entra ID).
+5. Give Loom the values:
+
+   | Setting | B2C | Any OpenID Connect provider |
+   |---|---|---|
+   | Provider | `Auth__Provider=B2C` | `Auth__Provider=Oidc` |
+   | Where the tenant is | `AzureAdB2C__Instance`, `AzureAdB2C__Domain`, `AzureAdB2C__SignUpSignInPolicyId` | `Oidc__Authority` (the issuer URL) |
+   | Application (client) ID | `AzureAdB2C__ClientId` | `Oidc__ClientId` |
+   | Secret | `AzureAdB2C__KeyVaultSecretName` with `KeyVault__Name`, or `AzureAdB2C__ClientSecret` | `Oidc__ClientSecret` |
+
+   Keep the secret out of source control: an App Service setting, a Key Vault reference, or the Settings page. With Key Vault the web app's managed identity needs `get` on secrets.
+
+**2. Agent registration, for MCP clients such as Claude Code and Cursor.** Needed only if people connect an MCP client to `/mcp`. Azure AD B2C cannot register clients
+on the fly, so the client must be given a registration made in advance.
+
+1. Create a second app registration. Under *Authentication*, add the platform **Mobile and desktop applications** (a public client) with the redirect URI
+   `http://localhost:8765/callback` (pick any free port, and use it again below). B2C matches the port exactly. Turn on *Allow public client flows*. Create **no** client secret.
+2. Grant admin consent to `openid` and `offline_access`.
+3. If your B2C policy limits which applications may use it, allow the new client ID there.
+4. Set `AzureAdB2C__AgentClientId` to its client ID and restart. Loom then accepts tokens issued to it on `/mcp`, and its discovery metadata names it as the scope to request.
+   For `Oidc`, either register the MCP client in the provider and set `Oidc__Audience` to match, or use a provider that supports dynamic client registration.
+5. Add the server in the client, naming the client ID and the same port. For Claude Code:
+
+   ```powershell
+   claude mcp add --transport http --client-id <agent client id> --callback-port 8765 -s user loom https://<host>/mcp
+   ```
+
+   Then choose *Authenticate* for `loom` in `/mcp` and sign in. The URL must end in `/mcp`: any other path returns the sign-in page, and the client reports an unexpected `text/html` content type.
+
+**Checks.** `https://<host>/.well-known/oauth-protected-resource` should answer JSON that lists the agent client ID (or the web client ID when there is none) under `scopes_supported`.
+An unauthenticated `POST https://<host>/mcp` should answer `401`. If sign-in completes but `/mcp` still answers `401`, raise the log level for `Microsoft.IdentityModel` to `Debug` and read the
+`IDX` lines, which say whether the signature, lifetime, audience or issuer failed.
+
+**Common errors.** `AADB2C90006` (redirect URI not registered): the redirect URI in the error is not in the registration; register that exact URI, or pin the client to a fixed port.
+`does not support dynamic client registration`: the client was added without `--client-id`.
+
+### Profiles
+
+A profile is a settings file for one organisation: `profiles/<name>.json` next to the app, chosen with `Loom:Profile` (usually `Loom__Profile`).
+It sits above `appsettings.json` and below environment variables, user secrets and the Settings page. `profiles/example.json` shows the shape:
+copy it to `profiles/<name>.json` and set `Loom__Profile=<name>`. A missing profile stops the app starting. Keep a profile that holds your organisation's own values in a private repository, and point the build at its folder with `-p:LoomExtraProfilesDir=<folder>` (or a git-ignored `Directory.Build.local.props` that sets `LoomExtraProfilesDir`). Its `*.json` files are then copied next to `example.json` in the build and the published image.
+
+## Limits to know about
+
+- The `AzureDevOps` source has been run once against a large organisation (418 repos, 1 failure: a 404 on an
+  apparently empty repo) with an Entra token, and the `DefaultAzureCredential` path was confirmed to authenticate.
+  It has not been run with a PAT or left running across a scheduled rescan.
+- `azure-container-app` detection is only tested on synthetic samples; it found none in all 418 repos, which may be correct.
+- With sign-in off (the default for local runs) the endpoint is unauthenticated and binds to localhost. The catalogue describes internal architecture: put it
+  behind authentication before exposing it beyond a developer machine.
+- SQL detection ignores unqualified table names (`FROM Orders`), dynamic SQL built from variables, and ORMs.
+- Local mode reads whatever branch each clone has checked out.
+
+
+
+
+
+
+## Helping newcomers
+
+- **Chat**: opens first. Starter questions and follow-up buttons, an "Explain it for a newcomer / developer / expert" setting (remembered in the browser), names every repo as a link, shares an answer (Share link opens `/answer/{id}`) or downloads it as Markdown.
+- **Repo page**: a plain-English role with its evidence, owners (from `CODEOWNERS`), README build and run commands, ports, config section names (never values), pipeline files and the SonarCloud project key, a "check before relying on this" list of gaps, and every source file is a link to the evidence in Azure DevOps. Service URLs that could not be matched say "not matched" instead of guessing.
+- **Systems** (`/systems`): repos grouped by the first word of the name, a diagram of how systems connect, and one system's diagram. The grouping is a hint, not a boundary.
+- **Impact and flow** (`/impact`): what is affected if a repo, table, topic, message type or endpoint changes, and a hop-by-hop trace of a flow with a diagram.
+- **Changes** (`/changes`): each scan is compared with the one it replaces; added and removed repos, endpoints, database objects and links are kept for 90 days.
+- **Gaps** (`/gaps`), **Compare** (`/compare`) and **Glossary** (`/glossary`).
+
+Everything here comes from static analysis; impact lists name repos the catalogue can see and say what it cannot (shared libraries, URLs built at run time).
+Not done: Jira links (no provable source in the repos) and Confluence export (writing to an external system is a human decision).
+
+## Key Vault secrets
+
+The scanner records the Key Vault secret **names** a repo asks for. Values are never read or stored. Confidence is **certain** (a literal passed to `GetSecret`/`GetSecretAsync`, an `@Microsoft.KeyVault(...)` reference, the `SecretsFilter` of an `AzureKeyVault` pipeline task, an `az keyvault secret show --name` call, or a Helm CSI `objectName`), **probable** (a setting or property called `...SecretName` or `...KeySecret` whose value looks like a secret name: kebab-case with a hyphen, so a stray password in another property is never recorded) or **pattern** (the name has a placeholder such as `{0}` or `$(environment)`, kept as written). The vault is recorded only when the repo names exactly one. Test projects are ignored.
+Names built entirely at run time cannot be found, and a secret that exists in a vault but is not referenced in any repo does not appear. See the **Secrets** page (`/secrets`), the section on each repo page, and `catalogue_find_secret_usage`.
+
+## Pipeline status and promotion readiness
+
+Multi-stage YAML pipelines record every deployment against an Azure DevOps **environment**. Loom reads those
+records (live, cached for `PipelineCacheSeconds`, default 120) to show what is deployed in each stage, and to check a
+promotion: the repo must have a successful deployment in the previous stage, and each dependency (services it calls,
+publishers of messages it consumes, db-* repos owning tables it uses) must already run the same or a newer build in the
+target stage. The verdict is `ready`, `blocked` or `check`. Dependencies are static analysis, so treat them as a strong hint.
+
+- **Read-only.** It never triggers, approves or retries a deployment.
+- **Credential:** `AZURE_DEVOPS_PAT` (or `AZURE_DEVOPS_TOKEN`) needs read access to *Environments* and *Build*; a code-read PAT is not enough. Without it the tools return a plain `error`.
+- **Options** (`Catalogue:AzureDevOps:`): `Stages` (default DEV, UAT, PROD, in promotion order), `EnvironmentStages` (map an environment name to a stage when it does not contain the stage name as a word), `DeploymentsPerEnvironment` (300), `PipelineCacheSeconds` (120).
+- UI: a "Pipelines and stages" section on each repo page, and the **Promote** page.
+
+## README briefs
+
+After each scan the host asks the chat's Azure OpenAI deployment to write a brief (at most about 180 words: purpose, key parts, run and configure, dependencies) of every README of 2,000 characters or more. Briefs are stored in the `ReadmeBriefs` table against a hash of the README text, so they survive the catalogue being replaced and are written again only when the README changes. The full text stays in `Repos.ReadmeText`. A repo whose summary fails is skipped and retried at the next scan; until a brief exists, `catalogue_get_readme` returns the first 4,000 characters. With no chat configured no briefs are made.

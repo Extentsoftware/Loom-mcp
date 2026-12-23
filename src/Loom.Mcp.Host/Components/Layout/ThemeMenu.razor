@@ -1,0 +1,51 @@
+@inject IJSRuntime Js
+
+<MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+    <ActivatorContent>
+        <MudTooltip Text="Theme">
+            <MudIconButton Icon="@Icons.Material.Filled.Palette" Color="Color.Inherit" OnClick="@context.ToggleAsync" aria-label="Choose theme" />
+        </MudTooltip>
+    </ActivatorContent>
+    <ChildContent>
+        @foreach (var theme in Themes)
+        {
+            var name = theme.Name;
+            <MudMenuItem Icon="@(_current == name ? Icons.Material.Filled.Check : Icons.Material.Filled.Circle)" OnClick="@(() => Choose(name))">@theme.Label</MudMenuItem>
+        }
+    </ChildContent>
+</MudMenu>
+
+@code {
+    private static readonly (string Name, string Label)[] Themes = [("default", "Classic"), ("haze", "Haze"), ("dark", "Dark"), ("bright", "Bright")];
+
+    private string _current = "default";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _current = await Js.InvokeAsync<string>("loomTheme.get");
+                StateHasChanged();
+            }
+            catch (JSException)
+            {
+                // An older cached app.js has no theme support; the menu simply keeps the default.
+            }
+        }
+    }
+
+    private async Task Choose(string name)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("loomTheme.set", name);
+            _current = name;
+        }
+        catch (JSException)
+        {
+            // Cached script without theme support: nothing to switch until the page is hard-refreshed.
+        }
+    }
+}

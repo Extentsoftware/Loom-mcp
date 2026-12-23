@@ -1,0 +1,100 @@
+@page "/systems"
+@page "/systems/{Name}"
+@inject ICatalogueReader Reader
+@inject PlatformNaming Naming
+
+<MudText Typo="Typo.h4" GutterBottom="true">@(Name is null ? "Systems" : $"System: {Name}")</MudText>
+<MudText Class="muted mb-3">Repos are grouped by the first word of their name. That is a hint, not a proven boundary. Links between systems come from configured URLs and Service Bus channels.</MudText>
+
+@if (_systems is null)
+{
+    <MudText>Loading…</MudText>
+}
+else if (Name is null)
+{
+    <MudTabs Elevation="0" Class="mb-3" ActivePanelIndex="@(_tab == "list" ? 0 : 1)" ActivePanelIndexChanged="@(i => _tab = i == 0 ? "list" : "map")">
+        <MudTabPanel Text="Systems" />
+        <MudTabPanel Text="Map" />
+    </MudTabs>
+    @if (_tab == "map")
+    {
+        <Mermaid Pannable="true" Code="@EstateDiagrams.Systems(_systems.Where(s => s.DependsOn.Count > 0 || _systems.Any(o => o.DependsOn.Any(e => e.ToSystem == s.Name))).ToList())" />
+        <MudText Class="muted small">Scroll to zoom, drag to pan, Fit resets.</MudText>
+    }
+    else
+    {
+        <MudGrid>
+            @foreach (var system in _systems)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <MudPaper Outlined="true" Class="pa-3" Style="height:100%">
+                        <MudText Typo="Typo.h6"><MudLink Href="@($"systems/{Uri.EscapeDataString(system.Name)}")">@system.Name</MudLink> <span class="muted">(@system.Repos.Count)</span></MudText>
+                        <MudText Typo="Typo.body2" Class="my-2">@string.Join(", ", system.Repos.Take(8))@(system.Repos.Count > 8 ? $" and {system.Repos.Count - 8} more" : null)</MudText>
+                        @if (system.DependsOn.Count > 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="muted">Depends on:</MudText>
+                            @foreach (var e in system.DependsOn)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Href="@($"systems/{Uri.EscapeDataString(e.ToSystem)}")">@e.ToSystem</MudChip>
+                            }
+                        }
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+}
+else if (_selected is null)
+{
+    <MudText>No system named '@Name'. <MudLink Href="systems">All systems</MudLink></MudText>
+}
+else
+{
+    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Href="systems" Class="mb-2">All systems</MudButton>
+    <MudTabs Elevation="0" Class="mb-3" ActivePanelIndex="@(_tab == "list" ? 0 : 1)" ActivePanelIndexChanged="@(i => _tab = i == 0 ? "list" : "map")">
+        <MudTabPanel Text="Repos" />
+        <MudTabPanel Text="Map" />
+    </MudTabs>
+    @if (_tab == "map")
+    {
+        <Mermaid Pannable="true" Code="@EstateDiagrams.System(_selected, _estate!, Naming)" />
+        <MudText Class="muted small">Scroll to zoom, drag to pan, Fit resets.</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Repo</th><th>What it is</th></tr></thead>
+            <tbody>
+            @foreach (var repo in _selected.Repos)
+            {
+                <tr><td><MudLink Href="@($"repo/{Uri.EscapeDataString(repo)}")">@repo</MudLink></td><td class="muted">@(_summaries.TryGetValue(repo, out var s) ? Truncate(s) : null)</td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+}
+
+@code {
+    private string _tab = "list";
+    private IReadOnlyList<SystemGroup>? _systems;
+    private SystemGroup? _selected;
+    private EstateData? _estate;
+    private Dictionary<string, string?> _summaries = new(StringComparer.OrdinalIgnoreCase);
+
+    [Parameter]
+    public string? Name { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _estate = await Reader.GetEstateAsync(CancellationToken.None);
+        _systems = SystemGrouper.Group(_estate, Naming);
+        _selected = Name is null ? null : _systems.FirstOrDefault(s => s.Name.Equals(Name, StringComparison.OrdinalIgnoreCase));
+        if (_selected is not null)
+        {
+            var all = await Reader.ListReposAsync(null, null, CancellationToken.None);
+            _summaries = all.ToDictionary(r => r.Name, r => r.ReadmeSummary, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static string? Truncate(string? text) => text is null ? null : text.Length <= 140 ? text : text[..140] + "…";
+}

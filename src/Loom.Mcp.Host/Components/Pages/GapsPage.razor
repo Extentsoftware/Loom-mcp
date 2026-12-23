@@ -1,0 +1,38 @@
+@page "/gaps"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Coverage gaps</MudText>
+<MudText Color="Color.Secondary" Class="mb-2">Where the catalogue probably knows less than it should. A repo listed here may be fine; it is a prompt to double-check before relying on what the catalogue says about it.</MudText>
+@if (_status is { FinishedAt: not null })
+{
+    <MudText Color="Color.Secondary" Class="mb-3">Last scan finished @_status.FinishedAt (@_status.RepoCount repos, @_status.FailureCount failed).</MudText>
+}
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Filter by repo or gap" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" @bind-Value="_text" />
+    <MudText Color="Color.Secondary">@Filtered.Count of @_gaps.Count repos with gaps</MudText>
+</MudStack>
+
+<MudSimpleTable Dense="true" Hover="true" Striped="true">
+    <thead><tr><th>Repo</th><th>Gaps</th></tr></thead>
+    <tbody>
+    @foreach (var g in Filtered)
+    {
+        <tr><td><MudLink Href="@($"repo/{Uri.EscapeDataString(g.Repo)}")">@g.Repo</MudLink></td><td><ul class="plain">@foreach (var gap in g.Gaps) { <li>@gap</li> }</ul></td></tr>
+    }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    private IReadOnlyList<RepoGaps> _gaps = [];
+    private ScanStatus? _status;
+    private string _text = string.Empty;
+
+    private List<RepoGaps> Filtered => [.. _gaps.Where(g => _text.Length == 0 || g.Repo.Contains(_text, StringComparison.OrdinalIgnoreCase) || g.Gaps.Any(x => x.Contains(_text, StringComparison.OrdinalIgnoreCase)))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _gaps = [.. (await Reader.GetGapsAsync(CancellationToken.None)).Where(g => g.Gaps.Count > 0)];
+        _status = await Reader.GetScanStatusAsync(CancellationToken.None);
+    }
+}

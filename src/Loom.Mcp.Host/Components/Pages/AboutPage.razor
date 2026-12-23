@@ -1,0 +1,9 @@
+@page "/about"
+@using Loom.Mcp.Host.Docs
+
+<PageTitle>About Loom MCP</PageTitle>
+<article class="doc"><Markdown Text="@_text" /></article>
+
+@code {
+    private readonly string _text = DocumentLibrary.Read("About.md");
+}

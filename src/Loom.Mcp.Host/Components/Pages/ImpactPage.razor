@@ -1,0 +1,143 @@
+@page "/impact"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Impact and flow</MudText>
+<MudText Class="muted mb-3">Ask what is affected if something changes, or follow a flow step by step. Built from static analysis, so use it to know where to look, not as proof that nothing else is affected.</MudText>
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
+    <MudSelect T="string" Label="Question" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px" @bind-Value="_kind" @bind-Value:after="RunAsync">
+        <MudSelectItem T="string" Value="@("repo")">If I change this repo…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("table")">If I change this table or procedure…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("topic")">If I change this topic…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("message")">If I change this message type…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("endpoint")">If I change this endpoint route…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("trace")">Trace the flow from this repo…</MudSelectItem>
+    </MudSelect>
+    <MudAutocomplete T="string" Label="Name" Placeholder="@Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:360px" SearchFunc="SearchSuggestionsAsync" CoerceValue="true" MaxItems="30" @bind-Value="_text" @bind-Value:after="RunAsync" />
+    @if (_kind == "trace")
+    {
+        <MudSelect T="string" Label="Direction" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" @bind-Value="_direction" @bind-Value:after="RunAsync">
+            <MudSelectItem T="string" Value="@("downstream")">What it triggers or calls</MudSelectItem>
+            <MudSelectItem T="string" Value="@("upstream")">What leads to it</MudSelectItem>
+        </MudSelect>
+        <MudSelect T="int" Label="Depth" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:140px" @bind-Value="_depth" @bind-Value:after="RunAsync">
+            @for (var d = 1; d <= 5; d++) { <MudSelectItem T="int" Value="@d">@d hop@(d > 1 ? "s" : null)</MudSelectItem> }
+        </MudSelect>
+    }
+</MudStack>
+
+@if (string.IsNullOrWhiteSpace(_text))
+{
+    <MudText Class="muted">Type a name above. Suggestions match the question you picked.</MudText>
+}
+else if (_kind == "trace")
+{
+    @if (_steps.Count == 0)
+    {
+        <MudText>No calls or messages found @(_direction == "upstream" ? "leading to" : "from") '@_text'. Check the repo name.</MudText>
+    }
+    else
+    {
+        @if (_steps.Count > 40) { <MudText Class="muted small">The diagram shows the first 40 of @_steps.Count hops; lower the number of hops to see less. The table lists all of them.</MudText> }
+        <Mermaid Code="@EstateDiagrams.Flow(_text.Trim(), _steps.Take(40).ToList())" />
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Hop</th><th>From</th><th></th><th>To</th><th>How</th></tr></thead>
+            <tbody>
+            @foreach (var s in _steps)
+            {
+                <tr>
+                    <td>@s.Depth</td>
+                    <td><MudLink Href="@($"repo/{Uri.EscapeDataString(s.From)}")">@s.From</MudLink></td>
+                    <td>→</td>
+                    <td><MudLink Href="@($"repo/{Uri.EscapeDataString(s.To)}")">@s.To</MudLink></td>
+                    <td>@s.Via <span class="muted mono">@s.Detail</span>@(s.Probable ? " (probable)" : null)</td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+}
+else if (_impact is not null)
+{
+    @if (_impact.Matched.Count > 0)
+    {
+        <MudText Class="muted small">Matched: @string.Join(", ", _impact.Matched.Take(6))@(_impact.Matched.Count > 6 ? ", …" : null)</MudText>
+    }
+    <MudText Typo="Typo.h6" Class="mt-3" GutterBottom="true">Directly affected (@_impact.Direct.Count)</MudText>
+    @if (_impact.Direct.Count == 0) { <MudText Class="muted">Nothing found.</MudText> }
+    else { <ImpactTable Items="_impact.Direct" /> }
+    @if (_impact.Indirect.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">One step further out (@_impact.Indirect.Count)</MudText>
+        <ImpactTable Items="_impact.Indirect" />
+    }
+    <ul class="muted small">@foreach (var note in _impact.Notes) { <li>@note</li> }</ul>
+}
+
+@code {
+    private string _kind = "repo";
+    private string _text = string.Empty;
+    private string _direction = "downstream";
+    private int _depth = 3;
+    private EstateData? _estate;
+    private IReadOnlyList<string> _repos = [];
+    private ImpactResult? _impact;
+    private IReadOnlyList<FlowStep> _steps = [];
+
+    [SupplyParameterFromQuery(Name = "kind")]
+    public string? KindQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? TextQuery { get; set; }
+
+    private IEnumerable<string> Suggestions => _estate is null ? [] : (_kind switch
+    {
+        "table" => _estate.DbUses.Where(d => d.ObjectType != "database" && !d.ObjectName.StartsWith('(')).Select(d => d.ObjectName),
+        "topic" => _estate.BusRows.Select(b => b.Topic).OfType<string>(),
+        "message" => _estate.BusRows.Select(b => b.MessageType).OfType<string>(),
+        "endpoint" => _estate.Endpoints.Select(e => e.Route),
+        _ => _estate.Repos,
+    }).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Take(1500);
+
+    private Task<IEnumerable<string>> SearchSuggestionsAsync(string value, CancellationToken cancellationToken) =>
+        Task.FromResult<IEnumerable<string>>([.. Suggestions.Where(s => string.IsNullOrEmpty(value) || s.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(30)]);
+
+    private string Placeholder => _kind switch
+    {
+        "table" => "For example billing.Invoices",
+        "topic" => "Topic name or part of it",
+        "message" => "Message type name",
+        "endpoint" => "Route fragment, for example /api/invoices",
+        _ => "Repo name",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _estate = await Reader.GetEstateAsync(CancellationToken.None);
+        _repos = _estate.Repos;
+        _kind = KindQuery is "repo" or "table" or "topic" or "message" or "endpoint" or "trace" ? KindQuery : "repo";
+        _text = TextQuery ?? string.Empty;
+        await RunAsync();
+    }
+
+    private Task RunAsync()
+    {
+        var text = _text.Trim();
+        _impact = null;
+        _steps = [];
+        if (_estate is not null && text.Length > 0)
+        {
+            if (_kind == "trace")
+            {
+                var repo = _estate.Repos.FirstOrDefault(r => r.Equals(text, StringComparison.OrdinalIgnoreCase)) ?? text;
+                _steps = FlowTracer.Trace(_estate, repo, _depth, _direction == "upstream");
+            }
+            else
+            {
+                _impact = ImpactAnalyzer.Analyze(_estate, _kind, text);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+}

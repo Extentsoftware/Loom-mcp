@@ -1,0 +1,113 @@
+@page "/scan"
+@using Loom.Mcp.Host.Options
+@using Loom.Mcp.Host.Scanning
+@using Microsoft.Extensions.Options
+@implements IDisposable
+@inject CatalogueScanService Scans
+@inject ICatalogueReader Reader
+@inject IOptions<CatalogueOptions> Options
+@inject Loom.Mcp.Host.Discovery.DiscoveryStamp Stamp
+
+<MudText Typo="Typo.h4" GutterBottom="true">Scan</MudText>
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <div><b>Source:</b> @Options.Value.Source <span class="muted">(@SourceDetail)</span></div>
+    <div><b>Stored catalogue:</b>
+        @if (_stored is { RepoCount: > 0 })
+        {
+            <span>@_stored.RepoCount repos, @_stored.FailureCount failures, finished @_stored.FinishedAt</span>
+        }
+        else
+        {
+            <span class="muted">empty</span>
+        }
+    </div>
+    <MudText Class="muted mt-2">A scan replaces the stored catalogue only when it finishes. A cancelled or failed scan keeps the previous one.</MudText>
+</MudPaper>
+
+@if (Stamp.IsStale())
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">The discovery rules (plugins and their settings) have changed since the stored catalogue was scanned. Start a scan to apply them.</MudAlert>
+}
+
+<MudStack Row="true" Spacing="2" Class="mb-4">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="Start" Disabled="@Running">Start scan</MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Stop" OnClick="Cancel" Disabled="@(!Running)">Cancel</MudButton>
+</MudStack>
+
+@if (_snapshot.State != ScanState.Idle)
+{
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <div><b>@_snapshot.State</b> <span class="muted">(@_snapshot.Trigger)</span>: @_snapshot.Phase</div>
+        @if (_snapshot.Total > 0)
+        {
+            <MudProgressLinear Color="Color.Primary" Min="0" Max="@_snapshot.Total" Value="@_snapshot.Done" Class="my-2" />
+            <div>@_snapshot.Done of @_snapshot.Total @_snapshot.Unit@(_snapshot.Failed > 0 || _snapshot.Unit == "repos" ? $", {_snapshot.Failed} failed" : "")</div>
+        }
+        <div class="muted">Elapsed @Elapsed.ToString(@"hh\:mm\:ss")</div>
+        @if (_snapshot.Error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mt-2">@_snapshot.Error</MudAlert>
+        }
+    </MudPaper>
+
+    @if (_snapshot.Failures.Count > 0)
+    {
+        <MudText Typo="Typo.h6" GutterBottom="true">Failures (@_snapshot.Failures.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Repo</th><th>Error</th></tr></thead>
+            <tbody>
+            @foreach (var f in _snapshot.Failures)
+            {
+                <tr><td>@f.Repo</td><td class="muted">@f.Message</td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+}
+
+@code {
+    private ScanSnapshot _snapshot = ScanSnapshot.Idle;
+    private ScanStatus? _stored;
+    private Timer? _ticker;
+    private ScanState _lastState;
+
+    private bool Running => _snapshot.State == ScanState.Running;
+
+    private string SourceDetail => Options.Value.Source.Equals("AzureDevOps", StringComparison.OrdinalIgnoreCase)
+        ? $"{Options.Value.AzureDevOps.Organization}/{Options.Value.AzureDevOps.Project}"
+        : Options.Value.LocalRoot;
+
+    private TimeSpan Elapsed => _snapshot.StartedAt is { } start ? (_snapshot.FinishedAt ?? DateTimeOffset.UtcNow) - start : TimeSpan.Zero;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _snapshot = Scans.Monitor.Current;
+        _lastState = _snapshot.State;
+        _stored = await Reader.GetScanStatusAsync(CancellationToken.None);
+        Scans.Monitor.Changed += OnChanged;
+        _ticker = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    public void Dispose()
+    {
+        Scans.Monitor.Changed -= OnChanged;
+        _ticker?.Dispose();
+    }
+
+    private void Start() => Scans.TryStart();
+
+    private void Cancel() => Scans.Cancel();
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        _snapshot = Scans.Monitor.Current;
+        if (_snapshot.State == ScanState.Completed && _lastState != ScanState.Completed)
+        {
+            _stored = await Reader.GetScanStatusAsync(CancellationToken.None);
+        }
+
+        _lastState = _snapshot.State;
+        StateHasChanged();
+    });
+}

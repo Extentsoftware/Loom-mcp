@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Loom.Mcp.Core/Loom.Mcp.Core.csproj" />
+    <Project Path="src/Loom.Mcp.Host/Loom.Mcp.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Loom.Mcp.Tests/Loom.Mcp.Tests.csproj" />
+  </Folder>
+</Solution>

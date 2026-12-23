@@ -1,0 +1,12 @@
+@page "/docs"
+@using Loom.Mcp.Host.Docs
+@inject NavigationManager Navigation
+
+<PageTitle>Loom MCP documentation</PageTitle>
+<article class="doc"><Markdown Text="@_text" /></article>
+
+@code {
+    private string _text = string.Empty;
+
+    protected override void OnInitialized() => _text = DocumentLibrary.McpDocs(Navigation.BaseUri);
+}

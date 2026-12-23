@@ -1,0 +1,25 @@
+@* Opens the file that evidences a fact in Azure DevOps, so a reader can check it. Plain text when the repo URL is unknown. *@
+@if (Href is not null)
+{
+    <MudLink Href="@Href" Target="_blank" rel="noreferrer" title="Open the evidence in the repo">@File</MudLink>
+}
+else
+{
+    @File
+}
+
+@code {
+    [Parameter]
+    public string? RepoUrl { get; set; }
+
+    [Parameter]
+    public string? Branch { get; set; }
+
+    [Parameter]
+    public string File { get; set; } = string.Empty;
+
+    private string? Href =>
+        RepoUrl is not null && Uri.TryCreate(RepoUrl, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+            ? $"{RepoUrl.TrimEnd('/')}?path=/{Uri.EscapeDataString(File).Replace("%2F", "/", StringComparison.Ordinal)}{(string.IsNullOrWhiteSpace(Branch) ? string.Empty : $"&version=GB{Uri.EscapeDataString(Branch)}")}"
+            : null;
+}

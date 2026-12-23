@@ -1,0 +1,9 @@
+namespace Loom.Mcp.Core.Analysis;
+
+/// <summary>The whole catalogue in memory, the input to the cross-repo analyses (systems, impact, flow tracing).</summary>
+public sealed record EstateData(
+    IReadOnlyList<string> Repos,
+    IReadOnlyList<EstateLink> Links,
+    IReadOnlyList<BusMapRow> BusRows,
+    IReadOnlyList<EstateDbUse> DbUses,
+    IReadOnlyList<EstateEndpoint> Endpoints);

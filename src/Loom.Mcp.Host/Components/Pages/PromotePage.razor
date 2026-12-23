@@ -1,0 +1,124 @@
+@page "/promote"
+@inject PipelineInsights Insights
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Promotion readiness</MudText>
+<MudText Class="muted mb-3">Before promoting a repo to a stage, check that the repo is ready in the stage before it, and that everything it depends on is already deployed to the target. Read-only: this never starts or approves a deployment. Dependencies are found by static analysis, so treat the list as a strong hint.</MudText>
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudAutocomplete T="string" Label="Repo name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:360px" SearchFunc="SearchReposAsync" CoerceValue="true" MaxItems="30" @bind-Value="_repo" @bind-Value:after="RunAsync" />
+    <MudSelect T="string" Label="Promote to" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px" @bind-Value="_stage" @bind-Value:after="RunAsync">
+        @foreach (var s in _stages) { <MudSelectItem T="string" Value="@s">@s</MudSelectItem> }
+    </MudSelect>
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync">Check again</MudButton>
+</MudStack>
+
+@if (_busy)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+    <MudText Class="muted">Reading pipelines…</MudText>
+}
+else if (_view?.Error is { } error)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">@error</MudAlert>
+}
+else if (_view?.Readiness is { } r)
+{
+    <MudAlert Severity="@VerdictSeverity(r)" Variant="Variant.Outlined" Class="mb-3">
+        <b>@VerdictText(r)</b>
+        @if (_view.DataAsOf is { } at) { <span class="muted small"> Pipeline data read @at.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture).</span> }
+    </MudAlert>
+    <MudSimpleTable Dense="true" Hover="true">
+        <thead><tr><th>Repo</th><th></th><th>Status</th><th>@(r.SourceStage ?? "From")</th><th>@r.TargetStage</th><th>What to do</th></tr></thead>
+        <tbody>
+        @foreach (var i in r.Items)
+        {
+            <tr>
+                <td><MudLink Href="@($"repo/{Uri.EscapeDataString(i.Repo)}")">@i.Repo</MudLink></td>
+                <td class="muted">@i.Role</td>
+                <td><span class="status-@i.Status">@i.Status</span></td>
+                <td class="mono">@i.FromBuild</td>
+                <td class="mono">@i.ToBuild</td>
+                <td>@i.Detail @if (i.RunUrl is not null && Uri.TryCreate(i.RunUrl, UriKind.Absolute, out var u) && u.Scheme is "https") { <MudLink Href="@u.ToString()" Target="_blank" rel="noreferrer">run</MudLink> }</td>
+            </tr>
+        }
+        </tbody>
+    </MudSimpleTable>
+    <ul class="muted small">@foreach (var n in r.Notes) { <li>@n</li> }</ul>
+}
+else if (_repo.Trim().Length > 0 && !_repos.Contains(_repo.Trim(), StringComparer.OrdinalIgnoreCase))
+{
+    <MudText Class="muted">No repo named "@_repo" is in the catalogue. It may not be cloned or scanned yet.</MudText>
+}
+else
+{
+    <MudText Class="muted">Pick a repo and a stage.</MudText>
+}
+
+@code {
+    private string _repo = string.Empty;
+    private string _stage = "UAT";
+    private IReadOnlyList<string> _repos = [];
+    private IReadOnlyList<string> _stages = ["DEV", "UAT", "PROD"];
+    private PromotionView? _view;
+    private bool _busy;
+
+    [SupplyParameterFromQuery(Name = "repo")]
+    public string? RepoQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "stage")]
+    public string? StageQuery { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _repos = (await Reader.ListReposAsync(null, null, CancellationToken.None)).Select(r => r.Name).ToList();
+        var status = await Insights.StatusAsync(null, "DEV", CancellationToken.None);
+        if (status.Stages.Count > 0)
+        {
+            _stages = status.Stages;
+            _stage = _stages.Count > 1 ? _stages[1] : _stages[0];
+        }
+
+        _repo = RepoQuery ?? string.Empty;
+        _stage = _stages.FirstOrDefault(s => s.Equals(StageQuery, StringComparison.OrdinalIgnoreCase)) ?? _stage;
+        await RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        _view = null;
+        if (!_repos.Contains(_repo.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _view = await Insights.PromotionAsync(_repo.Trim(), _stage, CancellationToken.None);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task RefreshAsync() => RunAsync();
+
+    private Task<IEnumerable<string>> SearchReposAsync(string value, CancellationToken cancellationToken) =>
+        Task.FromResult<IEnumerable<string>>([.. _repos.Where(r => string.IsNullOrEmpty(value) || r.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(30)]);
+
+    private static Severity VerdictSeverity(PromotionReadiness r) => r.Verdict switch
+    {
+        "ready" => Severity.Success,
+        "blocked" => Severity.Error,
+        _ => Severity.Warning,
+    };
+
+    private static string VerdictText(PromotionReadiness r) => r.Verdict switch
+    {
+        "ready" => $"Looks ready to promote to {r.TargetStage}: nothing it depends on is missing or behind.",
+        "blocked" => $"Not ready for {r.TargetStage}: promote or deploy the items marked behind, missing or failed first.",
+        _ => $"Check before promoting to {r.TargetStage}: some state could not be confirmed.",
+    };
+}

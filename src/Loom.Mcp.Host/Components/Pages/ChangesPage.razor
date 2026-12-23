@@ -1,0 +1,54 @@
+@page "/changes"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">What changed</MudText>
+<MudText Class="muted mb-3">Differences between scans: repos added or removed, and endpoints, database objects, Service Bus links and service links that appeared or disappeared. Kept for 90 days. Nothing shows until the catalogue has been scanned twice.</MudText>
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Filter by repo or detail" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" @bind-Value="_text" />
+    <MudSelect T="string" Label="Kind" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" @bind-Value="_kind">
+        <MudSelectItem T="string" Value="@string.Empty">All kinds</MudSelectItem>
+        @foreach (var k in _entries.Select(e => e.Kind).Distinct().Order())
+        {
+            <MudSelectItem T="string" Value="@k">@k</MudSelectItem>
+        }
+    </MudSelect>
+    <MudText Class="muted">@Filtered.Count of @_entries.Count</MudText>
+</MudStack>
+
+@if (_entries.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">No changes recorded yet.</MudAlert>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true">
+        <thead><tr><th>Scanned</th><th>Repo</th><th>Kind</th><th></th><th>Detail</th></tr></thead>
+        <tbody>
+        @foreach (var c in Filtered.Take(500))
+        {
+            <tr class="@(c.ChangeType == "removed" ? "removed" : "added")">
+                <td class="muted">@Short(c.At)</td>
+                <td><MudLink Href="@($"repo/{Uri.EscapeDataString(c.Repo)}")">@c.Repo</MudLink></td>
+                <td>@c.Kind</td>
+                <td>@(c.ChangeType == "added" ? "＋" : "－")</td>
+                <td class="mono">@c.Detail</td>
+            </tr>
+        }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    private IReadOnlyList<ChangeEntry> _entries = [];
+    private string _text = string.Empty;
+    private string _kind = string.Empty;
+
+    private List<ChangeEntry> Filtered => [.. _entries.Where(e =>
+        (_kind.Length == 0 || e.Kind == _kind)
+        && (_text.Length == 0 || e.Repo.Contains(_text, StringComparison.OrdinalIgnoreCase) || e.Detail.Contains(_text, StringComparison.OrdinalIgnoreCase)))];
+
+    protected override async Task OnInitializedAsync() => _entries = await Reader.GetChangesAsync(null, 5000, CancellationToken.None);
+
+    private static string Short(string at) => DateTimeOffset.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t) ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) : at;
+}

@@ -1,0 +1,40 @@
+@page "/bus"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Service Bus map</MudText>
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Filter by topic, message or repo" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:420px" @bind-Value="_text" @bind-Value:after="LoadAsync" />
+    <MudText Color="Color.Secondary">@_groups.Count channels</MudText>
+</MudStack>
+
+@foreach (var group in _groups.Take(60))
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-3">
+        <MudText Typo="Typo.subtitle1"><b>@string.Join(" / ", group.Topics.Concat(group.MessageTypes))</b></MudText>
+        <Mermaid Code="@MermaidDiagrams.Channel(group)" />
+        @if (group.ConfiguredOnly.Count > 0)
+        {
+            <MudText Color="Color.Secondary">Configured only: @string.Join(", ", group.ConfiguredOnly.Select(p => p.Repo))</MudText>
+        }
+    </MudPaper>
+}
+@if (_groups.Count > 60)
+{
+    <MudText Color="Color.Secondary">Showing the first 60 channels. Narrow the filter to see others.</MudText>
+}
+
+@code {
+    private IReadOnlyList<BusMapGroup> _groups = [];
+    private string? _text;
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        _text = Query;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync() => _groups = await Reader.GetBusMapAsync(_text, CancellationToken.None);
+}

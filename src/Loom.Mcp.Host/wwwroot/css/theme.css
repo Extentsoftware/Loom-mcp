@@ -1,0 +1,462 @@
+/* Haze: the violet and pink look. Dark and Bright start from it and override the palette in themes.css. */
+html:is([data-theme="haze"],[data-theme="dark"],[data-theme="bright"]) {
+    /* ===== PRIMARY PALETTE - VIOLET COLORS ===== */
+    --primary-violet-25: #f8f5ff;
+    --primary-violet-50: #ddd7e9;
+    --primary-violet-100: #cabee0;
+    --primary-violet-200: #8e7ead;
+    --primary-violet-300: #7e6ca1;
+    --primary-violet-400: #6a5394;
+    --primary-violet-500: #4a307a;
+    --primary-violet-600: #280071;
+    --primary-violet-700: #1d0052;
+    
+    /* ===== SECONDARY PALETTE - BLUE COLORS ===== */
+    --secondary-blue-50: #f5faff;
+    --secondary-blue-100: #e0f1ff;
+    --secondary-blue-200: #d3e5f5;
+    --secondary-blue-300: #b3cee5;
+    --secondary-blue-400: #92b7d6;
+    --secondary-blue-500: #7ba6c9;
+    --secondary-blue-600: #5586ab;
+    --secondary-blue-700: #36688f;
+    --secondary-blue-800: #204b6b;
+    --secondary-blue-900: #10314a;
+    
+    /* ===== SECONDARY PALETTE - PURPLE COLORS ===== */
+    --secondary-purple-50: #f8f0fa;
+    --secondary-purple-100: #dbc6e0;
+    --secondary-purple-200: #b389bb;
+    --secondary-purple-300: #a46bab;
+    --secondary-purple-400: #995da1;
+    --secondary-purple-500: #8c4799;
+    --secondary-purple-600: #7d3b8a;
+    --secondary-purple-700: #71317d;
+    --secondary-purple-800: #5e2469;
+    --secondary-purple-900: #46154f;
+    
+    /* ===== SECONDARY PALETTE - PINK COLORS ===== */
+    --secondary-pink-600: #da1884;
+    --secondary-pink-700: #bf0f71;
+    --secondary-pink-800: #a60860;
+    
+    /* ===== SECONDARY PALETTE - ROYAL BLUE COLORS ===== */
+    --secondary-royal-700: #0066cc;
+    --secondary-royal-800: #004d99;
+    --secondary-royal-900: #003366;
+    
+    /* ===== SECONDARY PALETTE - NAVY COLORS ===== */
+    --secondary-navy-900: #1d3e7e;
+    
+    /* ===== STATUS COLORS - RED ===== */
+    --status-red-50: #ffe0e0;
+    --status-red-600: #f72f2f;
+    --status-red-700: #d62929;
+    --status-red-800: #c91f1f;
+    --status-red-900: #b71c1c;
+    
+    /* ===== STATUS COLORS - GREEN ===== */
+    --status-green-50: #e0ffe4;
+    --status-green-800: #42a846;
+    --status-green-900: #388e3c;
+    
+    /* ===== STATUS COLORS - ORANGE ===== */
+    --status-orange-900: #f66600;
+    
+    /* ===== STATUS COLORS - YELLOW ===== */
+    --status-yellow-50: #fff3d6;
+    
+    /* ===== NEUTRAL COLORS - GREY SCALE ===== */
+    --neutral-white: #ffffff;
+    --neutral-black: #000000;
+    --neutral-grey-50: #fafafa;
+    --neutral-grey-100: #f5f5f5;
+    --neutral-grey-200: #eeeeee;
+    --neutral-grey-300: #e0e0e0;
+    --neutral-grey-400: #bdbdbd;
+    --neutral-grey-500: #9e9e9e;
+    --neutral-grey-600: #757575;
+    --neutral-grey-700: #6e6e6e;
+    --neutral-grey-800: #424242;
+    --neutral-grey-900: #333333;
+    --neutral-grey-1000: #282828;
+    
+    /* ===== OVERLAY COLORS ===== */
+    --overlay-black-40: rgba(0, 0, 0, 0.4);
+    --overlay-transparent: rgba(255, 255, 255, 0);
+    
+    /* ===== UPDATED SEMANTIC COLOR MAPPINGS ===== */
+    
+    /* Action Colors */
+    --color-colours-action-primary-background-default: var(--secondary-pink-600);
+    --color-colours-action-primary-background-hover: var(--secondary-pink-700);
+    --color-colours-action-primary-background-active: var(--primary-violet-600);
+    --color-colours-action-secondary-border-default: var(--primary-violet-600);
+    --color-colours-action-secondary-border-hover: var(--secondary-pink-700);
+    --color-colours-action-secondary-border-active: var(--primary-violet-600);
+    --color-colours-action-link-text-default: var(--secondary-royal-700);
+    --color-colours-action-link-text-hover: var(--secondary-royal-700);
+    --color-colours-action-link-text-active: var(--secondary-royal-700);
+    --color-colours-action-tertiary-text-default: var(--secondary-royal-700);
+    --color-colours-action-tertiary-text-hover: var(--secondary-royal-700);
+    --color-colours-action-tertiary-text-active: var(--secondary-royal-700);
+    
+    /* Page Backgrounds */
+    --color-colours-page-backgrounds-background-default: var(--neutral-grey-50);
+    --color-colours-page-backgrounds-background-secondary: var(--neutral-grey-50);
+    --color-colours-page-backgrounds-background-overlay: var(--overlay-black-40);
+    
+    /* Container Backgrounds */
+    --color-colours-containers-background-default: var(--neutral-white);
+    --color-colours-containers-separator-default: var(--neutral-grey-300);
+    
+    /* Input Colors */
+    --color-colours-input-background-default: var(--neutral-white);
+    --color-colours-input-background-hover: var(--neutral-white);
+    --color-colours-input-background-focus: var(--neutral-grey-100);
+    --color-colours-input-background-focus-emphasised: var(--primary-violet-50);
+    --color-colours-input-border-default: var(--neutral-grey-300);
+    --color-colours-input-border-hover: var(--secondary-pink-700);
+    --color-colours-input-border-active: var(--primary-violet-200);
+    --color-colours-input-border-error: var(--status-red-900);
+    
+    /* Selection Colors */
+    --color-colours-selection-background-default: var(--neutral-white);
+    --color-colours-selection-background-hover: var(--neutral-white);
+    --color-colours-selection-background-active: var(--primary-violet-50);
+    --color-colours-selection-background-disabled: var(--neutral-white);
+    --color-colours-selection-foreground-default: var(--primary-violet-600);
+    --color-colours-selection-foreground-hover: var(--primary-violet-600);
+    --color-colours-selection-foreground-active: var(--primary-violet-600);
+    --color-colours-selection-foreground-disabled: var(--neutral-white);
+    --color-colours-selection-border-default: var(--neutral-grey-300);
+    --color-colours-selection-border-emphasized-default: var(--neutral-grey-100);
+    --color-colours-selection-border-hover: var(--secondary-pink-700);
+    --color-colours-selection-border-active: var(--primary-violet-50);
+    --color-colours-selection-border-emphasized-active: var(--primary-violet-50);
+    --color-colours-selection-border-disabled: var(--neutral-white);
+    --color-colours-selection-border-error: var(--neutral-white);
+    
+    /* Progress Colors */
+    --color-colours-progress-active: var(--primary-violet-600);
+    --color-colours-progress-active-number: var(--neutral-white);
+    --color-colours-progress-complete: var(--primary-violet-600);
+    --color-colours-progress-complete-number: var(--neutral-white);
+    --color-colours-progress-incomplete: var(--neutral-grey-700);
+    --color-colours-progress-separator: var(--neutral-grey-500);
+    
+    /* Status Background Colors */
+    --color-colours-status-background-error: var(--status-red-900);
+    --color-colours-status-background-error-light: #ffeded;
+    --color-colours-status-background-success: var(--status-green-900);
+    --color-colours-status-background-success-light: #effff1;
+    --color-colours-status-background-info: var(--secondary-navy-900);
+    --color-colours-status-background-info-light: var(--secondary-blue-100);
+    --color-colours-status-background-warning: var(--status-orange-900);
+    --color-colours-status-background-warning-light: var(--status-yellow-50);
+    
+    /* Text Colors */
+    --color-colours-text-primary: var(--neutral-grey-1000);
+    --color-colours-text-secondary: var(--neutral-grey-700);
+    --color-colours-text-disabled: var(--neutral-grey-700);
+    --color-colours-text-header: var(--primary-violet-600);
+    --color-colours-text-placeholder: var(--neutral-grey-700);
+    --color-colours-text-interaction-subtle: var(--neutral-grey-900);
+    --color-colours-text-contrast: var(--neutral-white);
+    --color-colours-text-light: var(--neutral-white);
+    --color-colours-text-dark: var(--neutral-grey-1000);
+    --color-colours-text-error: var(--neutral-white);
+    --color-colours-text-info: var(--neutral-white);
+    --color-colours-text-success: var(--neutral-white);
+    --color-colours-text-warning: var(--neutral-white);
+    
+    /* Icon Colors */
+    --color-colours-icon-stroke-colour-hover: var(--neutral-grey-1000);
+    --color-colours-icon-stroke-colour-active: var(--neutral-grey-1000);
+    
+    /* Navigation Colors */
+    --color-colours-navigation-foreground-active-icon: var(--secondary-pink-600);
+    
+    /* Stepper Colors */
+    --color-colours-stepper-background-hover: var(--secondary-pink-700);
+    --color-colours-stepper-content-complete-hover: var(--secondary-pink-700);
+    --color-colours-stepper-icon-hover: var(--secondary-pink-700);
+    
+    /* Tooltip Colors */
+    --color-colours-tooltip-background-default: var(--secondary-pink-700);
+    
+    /* Action Text Colors */
+    --color-colours-action-secondary-text-hover: var(--secondary-pink-700);
+    --color-colours-action-secondary-text-active: var(--primary-violet-600);
+    
+    /* ===== MUD BLazor THEME UPDATES ===== */
+    
+    /* Primary Color Palette - Violet Brand Colors */
+    --mud-palette-primary: var(--primary-violet-600);
+    --mud-palette-primary-rgb: 40, 0, 113;
+    --mud-palette-primary-text: var(--neutral-white);
+    --mud-palette-primary-lighten: var(--primary-violet-500);
+    --mud-palette-primary-darken: var(--primary-violet-700);
+    --mud-palette-primary-hover: var(--secondary-pink-700);
+    
+    /* Secondary Color Palette - Pink Brand Colors */
+    --mud-palette-secondary: var(--secondary-pink-600);
+    --mud-palette-secondary-rgb: 218, 24, 132;
+    --mud-palette-secondary-text: var(--neutral-white);
+    --mud-palette-secondary-lighten: var(--secondary-pink-600);
+    --mud-palette-secondary-darken: var(--secondary-pink-800);
+    
+    /* Tertiary Color Palette - Blue Colors */
+    --mud-palette-tertiary: var(--secondary-royal-700);
+    --mud-palette-tertiary-rgb: 0, 102, 204;
+    --mud-palette-tertiary-text: var(--neutral-white);
+    --mud-palette-tertiary-lighten: var(--secondary-royal-700);
+    --mud-palette-tertiary-darken: var(--secondary-royal-900);
+    
+    /* Info Color Palette - Navy Blue */
+    --mud-palette-info: var(--secondary-navy-900);
+    --mud-palette-info-rgb: 29, 62, 126;
+    --mud-palette-info-text: var(--neutral-white);
+    --mud-palette-info-lighten: var(--secondary-blue-100);
+    --mud-palette-info-darken: var(--secondary-navy-900);
+    
+    /* Success Color Palette - Green */
+    --mud-palette-success: var(--status-green-900);
+    --mud-palette-success-rgb: 56, 142, 60;
+    --mud-palette-success-text: var(--neutral-white);
+    --mud-palette-success-lighten: var(--status-green-50);
+    --mud-palette-success-darken: var(--status-green-900);
+    
+    /* Warning Color Palette - Orange */
+    --mud-palette-warning: var(--status-orange-900);
+    --mud-palette-warning-rgb: 246, 102, 0;
+    --mud-palette-warning-text: var(--neutral-white);
+    --mud-palette-warning-lighten: var(--status-yellow-50);
+    --mud-palette-warning-darken: var(--status-orange-900);
+    
+    /* Error/Danger Color Palette - Red */
+    --mud-palette-error: var(--status-red-900);
+    --mud-palette-error-rgb: 183, 28, 28;
+    --mud-palette-error-text: var(--neutral-white);
+    --mud-palette-error-lighten: var(--status-red-50);
+    --mud-palette-error-darken: var(--status-red-900);
+    
+    /* Dark Color Palette - Dark Greys */
+    --mud-palette-dark: var(--neutral-grey-1000);
+    --mud-palette-dark-rgb: 40, 40, 40;
+    --mud-palette-dark-text: var(--neutral-white);
+    --mud-palette-dark-lighten: var(--neutral-grey-800);
+    --mud-palette-dark-darken: var(--neutral-black);
+    
+    /* Surface Colors */
+    --mud-palette-surface: var(--neutral-white);
+    --mud-palette-background: var(--neutral-grey-50);
+    --mud-palette-background-grey: var(--neutral-grey-50);
+    --mud-palette-app-background: var(--neutral-grey-50);
+    
+    /* Text Colors */
+    --mud-palette-text-primary: var(--neutral-grey-1000);
+    --mud-palette-text-secondary: var(--neutral-grey-700);
+    --mud-palette-text-disabled: var(--neutral-grey-700);
+    
+    /* Action Colors */
+    --mud-palette-action-default: var(--neutral-grey-1000);
+    --mud-palette-action-disabled: var(--neutral-grey-700);
+    --mud-palette-action-disabled-background: var(--neutral-grey-300);
+    
+    /* Divider Colors */
+    --mud-palette-divider: var(--neutral-grey-300);
+    --mud-palette-divider-light: var(--neutral-grey-200);
+    
+    /* Table Colors */
+    --mud-palette-table-lines: var(--neutral-grey-300);
+    --mud-palette-table-striped: var(--neutral-grey-50);
+    --mud-palette-table-hover: var(--neutral-grey-100);
+    
+    /* Drawer Colors */
+    --mud-palette-drawer-background: var(--neutral-white);
+    --mud-palette-drawer-text: var(--neutral-grey-1000);
+    --mud-palette-drawer-icon: var(--neutral-grey-700);
+    
+    /* AppBar Colors */
+    --mud-palette-appbar-background: var(--primary-violet-600);
+    --mud-palette-appbar-text: var(--neutral-white);
+    
+    /* Hover and Focus States */
+    --mud-palette-hover: var(--neutral-grey-100);
+    --mud-palette-focus: var(--primary-violet-600);
+    --mud-palette-ripple: rgba(40, 0, 113, 0.12);
+    --mud-palette-ripple-opacity: 0.12;
+    
+    /* Input Colors */
+    --mud-palette-lines-default: var(--neutral-grey-300);
+    --mud-palette-lines-inputs: var(--neutral-grey-300);
+    --mud-palette-lines-inputs-hover: var(--secondary-pink-700);
+    --mud-palette-lines-inputs-focus: var(--primary-violet-200);
+    
+    /* Overlay Colors */
+    --mud-palette-overlay-dark: var(--overlay-black-40);
+    --mud-palette-overlay-light: #000a074d;
+}
+
+/* Component rules, nested so they only apply to Haze and the themes built on it. */
+html:is([data-theme="haze"],[data-theme="dark"],[data-theme="bright"]) {
+  /* ===== COMPONENT-SPECIFIC UPDATES ===== */
+  
+  /* App Bar (Top Navigation)*/
+  .mud-appbar, .custom-appbar {
+      background: linear-gradient(138deg, var(--secondary-pink-700) 0%, var(--primary-violet-600) 73%);
+      color: var(--neutral-white) !important;
+      box-shadow: none !important;
+      border-bottom: none !important;
+  }
+  
+  /* Drawer (Left Sidebar) */
+  .mud-drawer, .custom-drawer {
+      background: var(--primary-violet-25) !important;
+  }
+  
+  /* Navigation Menu Items */
+  .mud-drawer .mud-nav-link {
+      min-height: 48px !important;
+      padding: 12px 16px !important;
+      margin: 4px 8px !important;
+      border-radius: 4px !important;
+      border: 1px solid transparent !important;
+      color: var(--primary-violet-400) !important;
+      background-color: transparent !important;
+      font-weight: inherit !important;
+  }
+  
+  .mud-drawer .mud-nav-link.active {
+      background-color: var(--neutral-white) !important;
+      color: var(--primary-violet-500) !important;
+      font-weight: 700 !important;
+  }
+  
+  .mud-drawer .mud-nav-link:hover {
+      border: 1px solid var(--primary-violet-300) !important;
+  }
+  
+  .mud-drawer .mud-nav-link .mud-nav-link-icon {
+      margin-right: 12px !important;
+      color: inherit !important;
+  }
+  
+  /* Button Updates */
+  .mud-button-filled-primary {
+      background-color: var(--secondary-pink-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-button-filled-primary:hover {
+      background-color: var(--secondary-pink-700) !important;
+  }
+  
+  .mud-button-filled-secondary {
+      background-color: var(--secondary-pink-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-button-outlined-primary {
+      color: var(--primary-violet-600) !important;
+      border-color: var(--primary-violet-600) !important;
+  }
+  
+  .mud-button-outlined-secondary {
+      color: var(--secondary-pink-600) !important;
+      border-color: var(--secondary-pink-600) !important;
+  }
+  
+  /* Text Field Updates */
+  .mud-input-control-input-container:hover .mud-input-control-input {
+      border-color: var(--secondary-pink-700) !important;
+  }
+  
+  .mud-input-control-input-container.mud-input-control-input-container-focus .mud-input-control-input {
+      border-color: var(--primary-violet-200) !important;
+  }
+  
+  /* Chip Updates */
+  .mud-chip-color-primary {
+      background-color: var(--primary-violet-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-chip-color-secondary {
+      background-color: var(--secondary-pink-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  /* Progress Indicator Updates */
+  .mud-progress-circular-primary .mud-progress-circular-svg {
+      color: var(--primary-violet-600) !important;
+  }
+  
+  .mud-progress-linear-primary .mud-progress-linear-bar {
+      background-color: var(--primary-violet-600) !important;
+  }
+  
+  /* Alert Updates */
+  .mud-alert-filled-error {
+      background-color: var(--status-red-900) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-alert-filled-warning {
+      background-color: var(--status-orange-900) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-alert-filled-info {
+      background-color: var(--secondary-navy-900) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-alert-filled-success {
+      background-color: var(--status-green-900) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  /* Badge Updates */
+  .mud-badge-primary {
+      background-color: var(--primary-violet-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  .mud-badge-secondary {
+      background-color: var(--secondary-pink-600) !important;
+      color: var(--neutral-white) !important;
+  }
+  
+  /* Switch Updates */
+  .mud-switch-primary.mud-checked .mud-switch-thumb {
+      background-color: var(--primary-violet-600) !important;
+  }
+  
+  .mud-switch-primary.mud-checked .mud-switch-track {
+      background-color: var(--primary-violet-600) !important;
+      opacity: 0.5;
+  }
+  
+  /* Checkbox Updates */
+  .mud-checkbox-primary.mud-checked {
+      color: var(--primary-violet-600) !important;
+  }
+  
+  /* Radio Button Updates */
+  .mud-radio-primary.mud-checked {
+      color: var(--primary-violet-600) !important;
+  }
+  
+  /* Slider Updates */
+  .mud-slider-primary .mud-slider-thumb {
+      background-color: var(--primary-violet-600) !important;
+  }
+  
+  .mud-slider-primary .mud-slider-track-active {
+      background-color: var(--primary-violet-600) !important;
+  }
+  
+  /* Drag and Drop Styles */
+}

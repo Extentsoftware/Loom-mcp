@@ -1,0 +1,92 @@
+@using Loom.Mcp.Host.Settings
+
+<div class="mb-4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-1">
+        <MudText Typo="Typo.subtitle2">@Setting.Definition.Label</MudText>
+        <MudChip T="string" Size="Size.Small" Color="@SourceColor" Variant="Variant.Outlined">@SourceText</MudChip>
+        @if (Setting.Definition.NeedsRestart)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">needs restart</MudChip>
+        }
+    </MudStack>
+
+    @if (Setting.Locked)
+    {
+        <MudTextField T="string" Value="@(Setting.Definition.Secret ? "Set by an environment variable" : Setting.Value)" ReadOnly="true" Disabled="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    else if (Setting.Definition.Kind == SettingKind.Bool)
+    {
+        <MudSwitch T="bool" Value="@BoolValue" ValueChanged="@(v => Set(v ? "true" : "false"))" Color="Color.Primary" />
+    }
+    else if (Setting.Definition.Kind == SettingKind.Choice)
+    {
+        <MudSelect T="string" Value="@Current" ValueChanged="Set" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+            @foreach (var choice in Setting.Definition.Choices ?? [])
+            {
+                <MudSelectItem T="string" Value="@choice">@choice</MudSelectItem>
+            }
+        </MudSelect>
+    }
+    else if (Setting.Definition.Kind is SettingKind.List or SettingKind.Patterns)
+    {
+        <MudTextField T="string" Value="@Current" ValueChanged="Set" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" Sizing="InputSizing.Auto" MaxLines="12"
+                      Placeholder="One per line. Blank keeps the built-in behaviour." Class="mono" />
+    }
+    else if (Setting.Definition.Secret)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudTextField T="string" Value="@Current" ValueChanged="Set" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Disabled="@Clears.Contains(Setting.Definition.Key)"
+                          Placeholder="@(Setting.IsSet ? "Saved. Leave blank to keep it." : "Not set")" autocomplete="off" />
+            @if (Setting.IsSet)
+            {
+                <MudButton Variant="Variant.Text" Color="@(Clears.Contains(Setting.Definition.Key) ? Color.Warning : Color.Default)" OnClick="ToggleClear">
+                    @(Clears.Contains(Setting.Definition.Key) ? "Will be cleared (undo)" : "Clear")
+                </MudButton>
+            }
+        </MudStack>
+    }
+    else
+    {
+        <MudTextField T="string" Value="@Current" ValueChanged="Set" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+
+    <MudText Typo="Typo.caption" Class="muted">@Setting.Definition.Help</MudText>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SettingView Setting { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Dictionary<string, string?> Edits { get; set; } = null!;
+
+    [Parameter, EditorRequired] public HashSet<string> Clears { get; set; } = null!;
+
+    private string? Current => Edits.TryGetValue(Setting.Definition.Key, out var edited) ? edited : Setting.Value;
+
+    private bool BoolValue => bool.TryParse(Current, out var on) ? on : Setting.Definition.Default == "true";
+
+    private string SourceText => Setting.Source switch
+    {
+        SettingSource.Environment => "environment (locked)",
+        SettingSource.Saved => "saved here",
+        SettingSource.Default => "default",
+        _ => Setting.Definition.Default is null ? "not set" : "default",
+    };
+
+    private Color SourceColor => Setting.Source switch
+    {
+        SettingSource.Environment => Color.Warning,
+        SettingSource.Saved => Color.Success,
+        _ => Color.Default,
+    };
+
+    private void Set(string? value) => Edits[Setting.Definition.Key] = value;
+
+    private void ToggleClear()
+    {
+        if (!Clears.Remove(Setting.Definition.Key))
+        {
+            Clears.Add(Setting.Definition.Key);
+        }
+    }
+}

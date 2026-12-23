@@ -1,0 +1,36 @@
+@page "/endpoints"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Endpoints</MudText>
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Route fragment" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:320px" @bind-Value="_text" @bind-Value:after="LoadAsync" />
+    <MudSelect T="string" Label="Visibility" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" @bind-Value="_visibility" @bind-Value:after="LoadAsync">
+        <MudSelectItem T="string" Value="@string.Empty">All</MudSelectItem>
+        <MudSelectItem T="string" Value="@("external")">External</MudSelectItem>
+        <MudSelectItem T="string" Value="@("internal")">Internal (pod-to-pod)</MudSelectItem>
+    </MudSelect>
+    <MudText Color="Color.Secondary">@_hits.Count rows (max 500)</MudText>
+</MudStack>
+<MudSimpleTable Dense="true" Hover="true" Striped="true">
+    <thead><tr><th>Method</th><th>Route</th><th>Visibility</th><th>Repo</th><th>Source</th></tr></thead>
+    <tbody>
+    @foreach (var e in _hits)
+    {
+        <tr>
+            <td>@e.Method</td><td class="mono">@e.Route</td><td>@e.Visibility</td>
+            <td><MudLink Href="@($"repo/{Uri.EscapeDataString(e.Repo)}")">@e.Repo</MudLink></td><td class="muted mono">@e.SourceFile</td>
+        </tr>
+    }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    private IReadOnlyList<EndpointHit> _hits = [];
+    private string? _text;
+    private string _visibility = string.Empty;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync() =>
+        _hits = await Reader.FindEndpointsAsync(_text, string.IsNullOrEmpty(_visibility) ? null : _visibility, null, 500, CancellationToken.None);
+}

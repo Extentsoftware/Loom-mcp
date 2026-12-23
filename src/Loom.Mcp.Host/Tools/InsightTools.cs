@@ -1,0 +1,74 @@
+using System.ComponentModel;
+using Loom.Mcp.Core.Analysis;
+using Loom.Mcp.Host.Insights;
+using Loom.Mcp.Host.Persistence;
+using Loom.Mcp.Host.Persistence.Views;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Loom.Mcp.Host.Tools;
+
+[McpServerToolType]
+public static class InsightTools
+{
+    [McpServerTool(Name = "catalogue_list_systems", ReadOnly = true)]
+    [Description("Repos grouped into systems by the first word of the name (a probable grouping), with HTTP links and Service Bus channels to other systems. Use it to orient yourself.")]
+    public static async Task<IReadOnlyList<SystemGroup>> ListSystemsAsync(ICatalogueReader catalogue, PlatformNaming naming, CancellationToken cancellationToken = default) =>
+        SystemGrouper.Group(await catalogue.GetEstateAsync(cancellationToken), naming);
+
+    [McpServerTool(Name = "catalogue_get_impact", ReadOnly = true)]
+    [Description("What is affected if something changes. kind is repo, table, topic, message or endpoint. Repo: HTTP callers, consumers of its messages, repos sharing tables it writes, and their callers. Table or procedure: owner, writers, readers. Topic or message: publishers and consumers. Endpoint route fragment: the repo exposing it and its callers. Notes say what static analysis cannot see.")]
+    public static async Task<ImpactResult> GetImpactAsync(
+        ICatalogueReader catalogue,
+        [Description("One of: repo, table, topic, message, endpoint.")] string kind,
+        [Description("Repo name, table or procedure name, topic or message type name, or a route fragment.")] string name,
+        CancellationToken cancellationToken = default) =>
+        ImpactAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), kind, name);
+
+    [McpServerTool(Name = "catalogue_trace_flow", ReadOnly = true)]
+    [Description("Follow calls and Service Bus messages from one repo: 'downstream' is what it calls or triggers, 'upstream' what leads to it. Each step gives the channel and whether it is only probable.")]
+    public static async Task<IReadOnlyList<FlowStep>> TraceFlowAsync(
+        ICatalogueReader catalogue,
+        [Description("Exact repo name to start from.")] string repo,
+        [Description("How many hops, 1 to 5. Default 3.")] int depth = 3,
+        [Description("downstream (default) or upstream.")] string direction = "downstream",
+        CancellationToken cancellationToken = default) =>
+        FlowTracer.Trace(await catalogue.GetEstateAsync(cancellationToken), repo, depth, direction.Equals("upstream", StringComparison.OrdinalIgnoreCase));
+
+    [McpServerTool(Name = "catalogue_compare_repos", ReadOnly = true)]
+    [Description("Two repos side by side: roles, shared database objects, shared topics, shared dependencies, shared hosting, what only each uses, and whether one calls the other.")]
+    public static async Task<RepoComparison> CompareReposAsync(
+        ICatalogueReader catalogue,
+        [Description("First exact repo name.")] string a,
+        [Description("Second exact repo name.")] string b,
+        CancellationToken cancellationToken = default)
+    {
+        var first = await catalogue.GetRepoAsync(a, cancellationToken) ?? throw new McpException($"No repo named '{a}'.");
+        var second = await catalogue.GetRepoAsync(b, cancellationToken) ?? throw new McpException($"No repo named '{b}'.");
+        return RepoComparer.Compare(first, second);
+    }
+
+    [McpServerTool(Name = "catalogue_get_recent_changes", ReadOnly = true)]
+    [Description("What changed between scans: repos added or removed, and endpoints, database objects, Service Bus links and service links added or removed. Newest first. Empty until the catalogue has been scanned twice.")]
+    public static Task<IReadOnlyList<ChangeEntry>> GetRecentChangesAsync(
+        ICatalogueReader catalogue,
+        [Description("Optional exact repo name.")] string? repo = null,
+        [Description("Maximum rows, 1 to 500. Default 100.")] int limit = 100,
+        CancellationToken cancellationToken = default) =>
+        catalogue.GetChangesAsync(repo, Math.Clamp(limit, 1, 500), cancellationToken);
+
+    [McpServerTool(Name = "catalogue_get_gaps", ReadOnly = true)]
+    [Description("Where the catalogue probably knows less than it should: repos with no README, no detected hosting or endpoints, or unmatched service URLs. Tells you when to double-check an answer.")]
+    public static async Task<IReadOnlyList<RepoGaps>> GetGapsAsync(
+        ICatalogueReader catalogue,
+        [Description("Optional exact repo name. Omit to list every repo that has gaps.")] string? repo = null,
+        CancellationToken cancellationToken = default)
+    {
+        var all = await catalogue.GetGapsAsync(cancellationToken);
+        return [.. all.Where(g => g.Gaps.Count > 0 && (repo is null || g.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)))];
+    }
+
+    [McpServerTool(Name = "catalogue_get_glossary", ReadOnly = true)]
+    [Description("Plain-English meanings of the terms used by the catalogue (pod, deployment unit, topic, subscription, BFF, MFE, probable publisher...). Call it when you need to explain a term to a newcomer.")]
+    public static IReadOnlyList<GlossaryTerm> GetGlossary() => Glossary.Terms;
+}

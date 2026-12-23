@@ -1,0 +1,11 @@
+@page "/glossary"
+
+<MudText Typo="Typo.h4" GutterBottom="true">Glossary</MudText>
+<MudText Color="Color.Secondary" Class="mb-4">What the words in the catalogue mean. The chat uses the same definitions when it explains things.</MudText>
+<MudPaper Outlined="true" Class="pa-4" Style="max-width:900px">
+    @foreach (var term in Glossary.Terms)
+    {
+        <MudText Typo="Typo.subtitle1" Class="mt-3"><b>@term.Term</b></MudText>
+        <MudText Typo="Typo.body2">@term.Meaning</MudText>
+    }
+</MudPaper>

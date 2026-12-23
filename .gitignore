@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+*.db
+*.db-shm
+*.db-wal
+appsettings.Development.json
+
+# Organisation-specific files: kept in a private repository, not published
+src/Loom.Mcp.Host/Properties/launchSettings.json
+keys/
+.claude/
+Directory.Build.local.props

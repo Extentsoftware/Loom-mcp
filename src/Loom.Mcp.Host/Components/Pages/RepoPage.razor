@@ -1,0 +1,263 @@
+@page "/repo/{Name}"
+@inject ICatalogueReader Reader
+
+@if (_detail is null)
+{
+    <MudText>@(_loaded ? "Repo not found." : "Loading…")</MudText>
+}
+else
+{
+    <MudText Typo="Typo.h4" GutterBottom="true">@_detail.Summary.Name</MudText>
+    @if (_detail.Summary.Url is not null && Uri.TryCreate(_detail.Summary.Url, UriKind.Absolute, out var link) && link.Scheme is "https" or "http")
+    {
+        <MudText Class="mb-2"><MudLink Href="@link.ToString()" Target="_blank" rel="noreferrer">@_detail.Summary.Url</MudLink> <span class="muted">(@_detail.Summary.Branch)</span></MudText>
+    }
+    <div class="mb-3">@foreach (var h in _detail.Hosting.DistinctBy(x => x.Kind)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" title="@h.Evidence">@h.Kind</MudChip> }</div>
+    @if (!string.IsNullOrWhiteSpace(_detail.Summary.ReadmeSummary))
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-3"><Markdown Text="@_detail.Summary.ReadmeSummary" /></MudPaper>
+    }
+    @if (!string.IsNullOrWhiteSpace(_readme))
+    {
+        <MudExpansionPanels Class="mb-3"><MudExpansionPanel Text="Full README"><Markdown Text="@_readme" /></MudExpansionPanel></MudExpansionPanels>
+    }
+
+    @if (_detail.Role is { } role)
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-3 know">
+            <div class="mb-2"><MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@role.Label</MudChip> <span class="muted">@role.Why</span></div>
+            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mb-2">
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Hub" Href="@($"impact?kind=repo&q={Uri.EscapeDataString(_detail.Summary.Name)}")">What breaks if I change this?</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.AccountTree" Href="@($"impact?kind=trace&q={Uri.EscapeDataString(_detail.Summary.Name)}")">Trace its flow</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CompareArrows" Href="@($"compare?a={Uri.EscapeDataString(_detail.Summary.Name)}")">Compare with another repo</MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.RocketLaunch" Href="@($"promote?repo={Uri.EscapeDataString(_detail.Summary.Name)}")">Can I promote this?</MudButton>
+            </MudStack>
+            @if (_detail.Gaps is { Count: > 0 } gaps)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="my-2">
+                    <strong>Check before relying on this page:</strong>
+                    <ul>@foreach (var gap in gaps) { <li>@gap</li> }</ul>
+                </MudAlert>
+            }
+            @if (_detail.Meta is { Count: > 0 } meta)
+            {
+                var owners = meta.Where(m => m.Kind == "owner").ToList();
+                var commands = meta.Where(m => m.Kind == "command").ToList();
+                var ports = meta.Where(m => m.Kind == "port").ToList();
+                var sections = meta.Where(m => m.Kind == "config").ToList();
+                var pipelines = meta.Where(m => m.Kind == "pipeline").ToList();
+                var sonar = meta.FirstOrDefault(m => m.Kind == "sonar");
+                <div class="metagrid">
+                    @if (owners.Count > 0)
+                    {
+                        <div><MudText Typo="Typo.overline">Owners</MudText>@string.Join(", ", owners.Select(o => o.Value))</div>
+                    }
+                    @if (commands.Count > 0)
+                    {
+                        <div><MudText Typo="Typo.overline">Build and run (from the README)</MudText><ul class="plain">@foreach (var c in commands) { <li class="mono">@c.Value</li> }</ul></div>
+                    }
+                    @if (ports.Count > 0)
+                    {
+                        <div><MudText Typo="Typo.overline">Ports</MudText><ul class="plain">@foreach (var p in ports) { <li class="mono">@p.Value</li> }</ul></div>
+                    }
+                    @if (sections.Count > 0)
+                    {
+                        <div><MudText Typo="Typo.overline">Config sections to set up</MudText><span class="mono">@string.Join(", ", sections.Select(s => s.Value))</span><div class="muted small">Names only. Ask the owner for values.</div></div>
+                    }
+                    @if (pipelines.Count > 0 || sonar is not null)
+                    {
+                        <div>
+                            <MudText Typo="Typo.overline">Pipeline and quality</MudText>
+                            @foreach (var p in pipelines) { <div><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@p.Value" /></div> }
+                            @if (sonar is not null) { <div class="muted">SonarCloud project <span class="mono">@sonar.Value</span></div> }
+                        </div>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
+
+    @if (_all is { Units.Count: > 1 })
+    {
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-3">
+            <MudSelect T="string" Label="Deployment" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:420px" @bind-Value="_unit" @bind-Value:after="LoadAsync">
+                <MudSelectItem T="string" Value="@string.Empty">All (@_all.Units.Count)</MudSelectItem>
+                @foreach (var u in _all.Units)
+                {
+                    <MudSelectItem T="string" Value="@u.Unit.Name">@u.Unit.Name (@u.Unit.Platform)</MudSelectItem>
+                }
+            </MudSelect>
+            @if (_unit.Length > 0)
+            {
+                <MudText Class="muted">Showing only what @_unit is built from.</MudText>
+            }
+        </MudStack>
+    }
+
+    @if (_detail.Units.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Deployments (@_detail.Units.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Name</th><th>Platform</th><th>Workload</th><th>Endpoints</th><th>DB objects</th><th>Bus links</th><th>Evidence</th></tr></thead>
+            <tbody>
+            @foreach (var u in _detail.Units)
+            {
+                <tr>
+                    <td>@u.Unit.Name</td><td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@u.Unit.Platform</MudChip></td><td>@u.Unit.Workload</td>
+                    <td>@u.Endpoints</td><td>@u.DatabaseObjects</td><td>@u.BusLinks</td><td class="muted mono">@u.Unit.Evidence</td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+        <MudText Class="muted mb-2">Counts include shared projects each deployment is built from, so shared code counts for each.</MudText>
+    }
+
+    @if (_dependencies is not null)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">@(_detail.Units.Count > 1 || _unit.Length > 0 ? "Connections by deployment" : "Connections")</MudText>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+            @foreach (var option in PartOptions)
+            {
+                var part = option.Part;
+                <MudCheckBox T="bool" Label="@option.Label" Value="@_parts.HasFlag(part)" ValueChanged="@(on => TogglePart(part, on))" />
+            }
+        </MudStack>
+        <Mermaid Code="@MermaidDiagrams.Units(_detail, _dependencies, _unit.Length > 0, _parts)" />
+    }
+
+    <PipelineStatus Repo="@_detail.Summary.Name" />
+
+    @if (_detail.Endpoints.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Endpoints (@_detail.Endpoints.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Visibility</th><th>Method</th><th>Route</th><th>Source</th></tr></thead>
+            <tbody>
+            @foreach (var e in _detail.Endpoints)
+            {
+                <tr><td>@e.Visibility</td><td>@e.Method</td><td class="mono">@e.Route</td><td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@e.SourceFile" /></td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_detail.DbAccess.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Database access (@_detail.DbAccess.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Type</th><th>Object</th><th>Operation</th><th>Files</th><th>Example</th></tr></thead>
+            <tbody>
+            @foreach (var d in _detail.DbAccess)
+            {
+                <tr><td>@d.ObjectType</td><td class="mono">@d.ObjectName</td><td>@d.Operation</td><td>@d.FileCount</td><td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@d.ExampleFile" /></td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_secrets.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Key Vault secrets (@_secrets.Count)</MudText>
+        <MudText Class="muted mb-2">Secret names this repo asks for. Values are never read or stored. <MudLink Href="@($"secrets?q={Uri.EscapeDataString(Name)}")">See all</MudLink></MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Secret</th><th>Found as</th><th>Confidence</th><th>Vault</th><th>Example</th></tr></thead>
+            <tbody>
+            @foreach (var x in _secrets)
+            {
+                <tr><td class="mono">@x.Name</td><td>@x.Kinds</td><td>@x.Confidence</td><td class="muted">@x.Vault</td><td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@x.ExampleFile" /></td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_detail.BusLinks.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Service Bus</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Direction</th><th>Topic</th><th>Subscription</th><th>Message</th><th>Source</th></tr></thead>
+            <tbody>
+            @foreach (var b in _detail.BusLinks)
+            {
+                <tr><td>@b.Direction</td><td class="mono">@b.Topic</td><td class="mono">@b.Subscription</td><td class="mono">@b.MessageType</td><td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@b.SourceFile" /></td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_detail.ServiceLinks.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Configured calls to other services</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Config key</th><th>URL</th><th>Resolves to</th><th>Source</th></tr></thead>
+            <tbody>
+            @foreach (var s in _detail.ServiceLinks)
+            {
+                <tr>
+                    <td class="mono">@s.ConfigKey</td>
+                    <td class="mono">@s.Url</td>
+                    <td>@if (s.TargetRepo is not null) { <MudLink Href="@($"repo/{Uri.EscapeDataString(s.TargetRepo)}")">@s.TargetRepo</MudLink> } else { <span class="muted" title="The URL could not be matched to a catalogue repo, so no link is guessed">not matched</span> }</td>
+                    <td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@s.SourceFile" /></td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_dependencies is { CalledBy.Count: > 0 })
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Called by (@_dependencies.CalledBy.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Repo</th><th>Config key</th></tr></thead>
+            <tbody>
+            @foreach (var c in _dependencies.CalledBy.Where(c => _unit.Length == 0 || c.Url.Contains(_unit, StringComparison.OrdinalIgnoreCase)))
+            {
+                <tr><td><MudLink Href="@($"repo/{Uri.EscapeDataString(c.Repo)}")">@c.Repo</MudLink></td><td class="mono">@c.ConfigKey</td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+}
+
+@code {
+    private RepoDetail? _detail;
+    private RepoDetail? _all;
+    private string _unit = string.Empty;
+    private DiagramParts _parts = DiagramParts.Default;
+
+    private static readonly (DiagramParts Part, string Label)[] PartOptions =
+    [
+        (DiagramParts.Callers, "Callers"),
+        (DiagramParts.Calls, "Calls"),
+        (DiagramParts.ServiceBus, "Service Bus"),
+        (DiagramParts.SqlDatabases, "SQL databases"),
+        (DiagramParts.SqlObjects, "SQL tables and procs"),
+        (DiagramParts.Elasticsearch, "Elasticsearch"),
+        (DiagramParts.Cosmos, "Cosmos DB"),
+        (DiagramParts.Redis, "Redis"),
+    ];
+
+    private void TogglePart(DiagramParts part, bool on) =>
+        _parts = on ? _parts | part : _parts & ~part;
+    private DependencyView? _dependencies;
+    private string? _readme;
+    private IReadOnlyList<SecretUsageHit> _secrets = [];
+    private bool _loaded;
+
+    [Parameter]
+    public string Name { get; set; } = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        _unit = string.Empty;
+        _all = await Reader.GetRepoAsync(Name, CancellationToken.None);
+        _detail = _all;
+        _readme = await Reader.GetReadmeAsync(Name, CancellationToken.None);
+        _dependencies = _detail is null ? null : await Reader.GetDependenciesAsync(Name, CancellationToken.None);
+        _secrets = _detail is null ? [] : await Reader.FindSecretUsageAsync(null, Name, 500, CancellationToken.None);
+        _loaded = true;
+    }
+
+    private async Task LoadAsync() =>
+        _detail = _unit.Length == 0 ? _all : await Reader.GetRepoAsync(Name, _unit, CancellationToken.None);
+}

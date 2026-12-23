@@ -1,0 +1,38 @@
+@inject IJSRuntime Js
+
+<div @ref="_host" class="md @(Streaming ? "streaming" : null)">@((MarkupString)_html)</div>
+
+@code {
+    private ElementReference _host;
+    private string _html = string.Empty;
+    private string? _source;
+    private bool _drawnDiagrams;
+
+    [Parameter, EditorRequired]
+    public string? Text { get; set; }
+
+    /// <summary>While the reply is still arriving diagrams stay as source; they are drawn once it completes.</summary>
+    [Parameter]
+    public bool Streaming { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_source != Text)
+        {
+            _source = Text;
+            _html = MarkdownRenderer.ToHtml(Text);
+            _drawnDiagrams = false;
+        }
+    }
+
+    protected override bool ShouldRender() => !_drawnDiagrams || Streaming;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Streaming && !_drawnDiagrams)
+        {
+            _drawnDiagrams = true;
+            await Js.InvokeVoidAsync("loom.drawMermaidIn", _host);
+        }
+    }
+}

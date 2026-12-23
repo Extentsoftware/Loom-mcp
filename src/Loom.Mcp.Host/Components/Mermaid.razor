@@ -1,0 +1,25 @@
+@inject IJSRuntime Js
+
+<div @ref="_host" class="diagram @(Pannable ? "pan" : null)"></div>
+
+@code {
+    private ElementReference _host;
+    private string? _drawn;
+
+    [Parameter]
+    public bool Pannable { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Code { get; set; } = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_drawn == Code)
+        {
+            return;
+        }
+
+        _drawn = Code;
+        await Js.InvokeVoidAsync("loom.drawMermaid", _host, Code, Pannable);
+    }
+}

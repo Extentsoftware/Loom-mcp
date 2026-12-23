@@ -1,0 +1,454 @@
+@page "/"
+@page "/chat"
+@implements IDisposable
+@inject ChatConversation Chat
+@inject IJSRuntime Js
+
+<MudText Typo="Typo.h4" Class="mb-3">Ask Loom</MudText>
+
+@if (!Chat.IsConfigured)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">
+        Chat is not configured. Choose a provider (Azure OpenAI, OpenAI, an OpenAI-compatible server or Anthropic) and set the endpoint, model and API key in
+        <MudLink Href="settings">Settings</MudLink>. The rest of the explorer works without it.
+    </MudAlert>
+}
+
+<div class="chatlayout">
+    <div class="chatcolumn">
+        <div class="chat">
+            @if (Chat.Turns.Count == 0)
+            {
+                <div class="starters">
+                    <MudText Class="muted mb-2">New to this estate? Start here:</MudText>
+                    @foreach (var s in Starters)
+                    {
+                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!Chat.IsConfigured)" OnClick="() => Ask(s)">@s</MudChip>
+                    }
+                    <MudText Class="muted mt-3 mb-2" Typo="Typo.body2">Or finish one of these:</MudText>
+                    @foreach (var t in Templates)
+                    {
+                        <MudChip T="string" Variant="Variant.Text" Color="Color.Primary" OnClick="() => Fill(t)">@t…</MudChip>
+                    }
+                </div>
+            }
+            @foreach (var turn in Chat.Turns)
+            {
+                <div class="turn @turn.Role @(turn.Error is not null ? "error" : null) @(turn == _focus ? "focused" : null)">
+                    @if (turn.Role == "user")
+                    {
+                        @turn.Text
+                    }
+                    else
+                    {
+                        @if (!turn.Done && turn.Text.Length == 0)
+                        {
+                            <div class="thinking"><span class="dots"><i></i><i></i><i></i></span><span class="shimmer">@StatusText()</span></div>
+                        }
+                        <Markdown Text="@turn.DisplayText" Streaming="@(!turn.Done)" />
+                        @if (turn.Error is not null)
+                        {
+                            <div>@turn.Error</div>
+                        }
+                        @if (turn.Done && turn == Chat.Turns[^1] && turn.Followups.Count > 0)
+                        {
+                            <div class="followups">
+                                @foreach (var q in turn.Followups)
+                                {
+                                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Chat.Busy" OnClick="() => Ask(q)">@q</MudChip>
+                                }
+                            </div>
+                        }
+                        @if (turn.Done && turn.Text.Length > 0)
+                        {
+                            <div class="turn-actions">
+                                <MudTooltip Text="@(turn.Copied ? "Copied" : "Copy markdown")"><MudIconButton Icon="@(turn.Copied ? Icons.Material.Filled.Check : Icons.Material.Outlined.ContentCopy)" Size="Size.Small" aria-label="Copy markdown" OnClick="() => CopyAsync(turn)" /></MudTooltip>
+                                <MudTooltip Text="@(turn.Shared is null ? "Copy share link" : "Link copied")"><MudIconButton Icon="@(turn.Shared is null ? Icons.Material.Outlined.Link : Icons.Material.Filled.Check)" Size="Size.Small" aria-label="Share link" OnClick="() => ShareAsync(turn)" /></MudTooltip>
+                                <MudTooltip Text="Download as .md"><MudIconButton Icon="@Icons.Material.Outlined.Download" Size="Size.Small" aria-label="Download markdown" OnClick="() => DownloadAsync(turn)" /></MudTooltip>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        @if (_micMessage is not null)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-2">@_micMessage</MudAlert>
+        }
+        <div class="composer-wrap">
+        <div class="composer">
+            <textarea rows="1" placeholder="Ask about the repos…" @bind="_input" @bind:event="oninput" @onkeydown="OnKeyAsync" disabled="@(Chat.Busy || !Chat.IsConfigured)"></textarea>
+            <div class="composer-bar">
+                <MudMenu AnchorOrigin="Origin.TopLeft" TransformOrigin="Origin.BottomLeft" Dense="true">
+                    <ActivatorContent>
+                        <button type="button" class="level-pill" title="How much detail the answer assumes you already know" @onclick="@context.ToggleAsync">
+                            <span class="muted">Explain for</span> @LevelLabel(Chat.Level) <MudIcon Icon="@Icons.Material.Filled.ExpandMore" Size="Size.Small" />
+                        </button>
+                    </ActivatorContent>
+                    <ChildContent>
+                        @foreach (var (value, label, hint) in Levels)
+                        {
+                            var chosen = value;
+                            <MudMenuItem Icon="@(Chat.Level == value ? Icons.Material.Filled.Check : Icons.Material.Filled.Circle)" OnClick="@(() => LevelChangedAsync(chosen))">
+                                <b>@label</b> <span class="muted">· @hint</span>
+                            </MudMenuItem>
+                        }
+                    </ChildContent>
+                </MudMenu>
+                <span class="grow"></span>
+                <MudTooltip Text="New chat"><MudIconButton Icon="@Icons.Material.Filled.AddComment" Size="Size.Small" aria-label="New chat" OnClick="NewChat" Disabled="@Chat.Busy" /></MudTooltip>
+                <MudIconButton Icon="@(_listening ? Icons.Material.Filled.Stop : Icons.Material.Filled.Mic)" Color="@(_listening ? Color.Error : Color.Default)" Size="Size.Small"
+                               title="@(_listening ? "Stop dictation" : "Dictate with your microphone")" aria-label="Dictate" OnClick="ToggleMicAsync" Disabled="@(Chat.Busy || !Chat.IsConfigured)" />
+                <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" aria-label="Send" OnClick="Send" Disabled="@(Chat.Busy || !Chat.IsConfigured)" />
+            </div>
+        </div>
+        <div class="usage statusline">
+            @if (Shown is { } last && (last.Usage.Total > 0 || last.ToolCalls.Count > 0))
+            {
+                @if (last.Usage.Total > 0)
+                {
+                    <span title="Tokens the model reported for this answer, including its tool calls">@last.Usage.Total.ToString("N0") tokens (@last.Usage.Input.ToString("N0") in@(last.Usage.Cached > 0 ? $", {last.Usage.Cached:N0} cached" : ""), @last.Usage.Output.ToString("N0") out)</span>
+                }
+                @if (last.ToolCalls.Count > 0)
+                {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => ShowActivity(last)">@last.ToolCalls.Count tool calls</MudButton>
+                }
+                @if (Chat.Total.Total > last.Usage.Total)
+                {
+                    <span title="All answers in this conversation">· conversation @Chat.Total.Total.ToString("N0") tokens</span>
+                }
+            }
+            else
+            {
+                <span>Answers can be wrong: check the repos they cite.</span>
+            }
+        </div>
+        </div>
+    </div>
+
+    <aside class="sidepanel">
+        <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" Class="mb-3">
+            <MudButton Variant="@(_tab == "activity" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick='() => _tab = "activity"'>Activity</MudButton>
+            <MudButton Variant="@(_tab == "explored" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick='() => _tab = "explored"'>Explored@(Chat.Mentions.Count > 0 ? $" ({RelevantRepos.Count + RelevantDb.Count + RelevantTopics.Count})" : null)</MudButton>
+        </MudButtonGroup>
+
+        @if (_tab == "activity")
+        {
+            <div class="meter">
+                <div><span class="muted">This answer</span><strong>@N(Shown?.Usage.Total)</strong></div>
+                <div><span class="muted">Tool calls</span><strong>@(Shown?.ToolCalls.Count ?? 0)</strong></div>
+                <div><span class="muted">Conversation</span><strong>@Chat.Total.Total.ToString("N0")</strong></div>
+                <div class="split muted">@N(Shown?.Usage.Input) in@(Shown?.Usage.Cached > 0 ? $" ({Shown.Usage.Cached:N0} cached)" : "") · @N(Shown?.Usage.Output) out</div>
+            </div>
+            <MudCheckBox T="bool" Value="_details" ValueChanged="ToggleDetailsAsync" Label="Show tool call details" Color="Color.Primary" Dense="true" />
+            @if (Shown is { ToolCalls.Count: > 0 } shown && ((_details && !shown.Done) || shown == _focus))
+            {
+                <div class="toolcalls">
+                    @foreach (var call in shown.ToolCalls)
+                    {
+                        <div class="toolcall @(shown.Done ? "kept" : null) @(call.Finished ? (call.Failed ? "failed" : "done") : "running")" title="@call.Arguments">
+                            <span class="status">@(call.Finished ? (call.Failed ? "✗" : "✓") : "")</span>
+                            <span class="name">@call.Name</span>
+                            <span class="time">@(call.Finished ? $"{call.Elapsed.TotalSeconds:0.0}s" : "…")</span>
+                            @if (call.Arguments is not null)
+                            {
+                                <span class="args">@call.Arguments</span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudText Class="muted" Typo="Typo.body2">Tool call details are hidden. Turn them on above to watch calls as they run, or use "N tool calls" under an answer to review one.</MudText>
+            }
+        }
+        else
+        {
+            <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" Class="mb-3">
+                <MudButton Variant="@(!_showAll ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="() => _showAll = false">Relevant (@(RelevantRepos.Count + RelevantDb.Count + RelevantTopics.Count))</MudButton>
+                <MudButton Variant="@(_showAll ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="() => _showAll = true">All explored (@Chat.Mentions.Count)</MudButton>
+            </MudButtonGroup>
+            @if (Chat.Mentions.Count == 0)
+            {
+                <MudText Class="muted" Typo="Typo.body2">Repos, database objects and Service Bus topics the answers touch are listed here with links.</MudText>
+            }
+            else if (!_showAll && RelevantRepos.Count + RelevantDb.Count + RelevantTopics.Count == 0)
+            {
+                <MudText Class="muted" Typo="Typo.body2">Nothing yet is named in an answer. "Relevant" lists what the answers mention; switch to "All explored" for everything the tool calls looked at.</MudText>
+            }
+            @if (ShownRepos.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-2">Repos (@ShownRepos.Count)</MudText>
+                <ul class="mentions">
+                    @foreach (var repo in ShownRepos)
+                    {
+                        <li><MudLink Href="@($"repo/{Uri.EscapeDataString(repo)}")">@repo</MudLink></li>
+                    }
+                </ul>
+            }
+            @if (ShownDb.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-2">Database (@ShownDb.Count)</MudText>
+                <ul class="mentions">
+                    @foreach (var item in ShownDb)
+                    {
+                        <li><MudLink Href="@($"database?q={Uri.EscapeDataString(item.ObjectName)}")">@item.ObjectName</MudLink> <span class="muted">@item.ObjectType</span></li>
+                    }
+                </ul>
+            }
+            @if (ShownTopics.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-2">Service Bus (@ShownTopics.Count)</MudText>
+                <ul class="mentions">
+                    @foreach (var topic in ShownTopics)
+                    {
+                        <li><MudLink Href="@($"bus?q={Uri.EscapeDataString(topic)}")">@topic</MudLink></li>
+                    }
+                </ul>
+            }
+        }
+    </aside>
+</div>
+@code {
+    private string _input = string.Empty;
+    private string _tab = "activity";
+    private ChatTurn? _focus;
+    private DotNetObjectReference<ChatPage>? _self;
+    private bool _listening;
+    private string _dictationBase = string.Empty;
+    private static readonly (string Value, string Label, string Hint)[] Levels =
+    [
+        ("starter", "a newcomer", "plain English, no jargon"),
+        ("standard", "a developer", "technical, with the key names"),
+        ("expert", "an expert", "terse, straight to the detail"),
+    ];
+
+    private static string LevelLabel(string level) => Levels.FirstOrDefault(l => l.Value == level).Label ?? "a developer";
+
+    private string? _micMessage;
+
+    private async Task ToggleMicAsync()
+    {
+        _micMessage = null;
+        if (_listening)
+        {
+            await Js.InvokeVoidAsync("loom.stopDictation");
+            return;
+        }
+
+        _dictationBase = _input.Length == 0 || _input.EndsWith(' ') ? _input : _input + " ";
+        if (await Js.InvokeAsync<bool>("loom.startDictation", _self))
+        {
+            _listening = true;
+        }
+        else
+        {
+            _micMessage = "Dictation needs a browser with speech recognition, such as Edge or Chrome.";
+        }
+    }
+
+    [JSInvokable]
+    public void OnSpeech(string text)
+    {
+        _input = _dictationBase + text.Trim();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnSpeechError(string error)
+    {
+        _micMessage = error is "not-allowed" or "service-not-allowed"
+            ? "Microphone access was blocked. Allow it for this site in the browser's address bar."
+            : error is "no-speech" or "aborted" ? null : $"Dictation stopped: {error}.";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnSpeechEnd()
+    {
+        _listening = false;
+        StateHasChanged();
+    }
+
+    private const string DetailsPref = "loom.activity.details";
+    private bool _details;
+
+    private int _seenTurns = -1;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && await Js.InvokeAsync<string?>("loom.getPref", "loom.chat.level") is { } savedLevel && ChatLevel.IsKnown(savedLevel))
+        {
+            Chat.Level = savedLevel;
+            StateHasChanged();
+        }
+
+        if (firstRender && await Js.InvokeAsync<string?>("loom.getPref", DetailsPref) == "1")
+        {
+            _details = true;
+            StateHasChanged();
+        }
+
+        var count = Chat.Turns.Count;
+        if (_seenTurns >= 0 && count > _seenTurns)
+        {
+            await Js.InvokeVoidAsync("loom.scrollChat", true);
+        }
+        else if (_seenTurns >= 0 && Chat.Busy)
+        {
+            await Js.InvokeVoidAsync("loom.scrollChat", false);
+        }
+
+        _seenTurns = count;
+    }
+
+    private async Task ToggleDetailsAsync(bool on)
+    {
+        _details = on;
+        await Js.InvokeVoidAsync("loom.setPref", DetailsPref, _details ? "1" : "0");
+    }
+
+    [Inject]
+    private NavigationManager Nav { get; set; } = default!;
+
+    [Inject]
+    private ISavedAnswerStore Saved { get; set; } = default!;
+
+    private static readonly string[] Starters =
+    [
+        "Give me a plain-English tour of the main systems and what each is for",
+        "Which services does the user interface call, and what do they depend on?",
+        "What data do we keep, and which repos own each database?",
+        "What changed in the catalogue since the last scan?",
+    ];
+
+    private static readonly string[] Templates =
+    [
+        "What would be affected if I change the repo ",
+        "Trace what happens after ",
+        "Which repos use the table ",
+        "Explain the system around ",
+    ];
+
+    private void Ask(string question)
+    {
+        _input = question;
+        Send();
+    }
+
+    private void Fill(string template) => _input = template;
+
+    private async Task LevelChangedAsync(string? level)
+    {
+        if (ChatLevel.IsKnown(level))
+        {
+            Chat.Level = level!;
+            await Js.InvokeVoidAsync("loom.setPref", "loom.chat.level", level);
+        }
+    }
+
+    private async Task ShareAsync(ChatTurn turn)
+    {
+        var id = await Saved.SaveAsync(turn.Question ?? "(question)", turn.DisplayText, CancellationToken.None);
+        turn.Shared = Nav.ToAbsoluteUri($"answer/{id}").ToString();
+        await Js.InvokeVoidAsync("loom.copyText", turn.Shared);
+    }
+
+    private Task DownloadAsync(ChatTurn turn) =>
+        Js.InvokeVoidAsync("loom.downloadText", "loom-answer.md", $"# {turn.Question}\n\n{turn.DisplayText}\n").AsTask();
+
+    private bool _showAll;
+
+    // Relevant means an answer in this conversation names it, so nothing is guessed from what a tool merely returned.
+    private string AnswerText => string.Join('\n', Chat.Turns.Where(t => t.Role == "assistant").Select(t => t.Text));
+
+    private bool Named(string name) => AnswerText.Contains(name, StringComparison.OrdinalIgnoreCase);
+
+    private List<string> RelevantRepos => [.. Chat.Mentions.Repos.Where(Named)];
+
+    private List<MentionedDbObject> RelevantDb => [.. Chat.Mentions.DbObjects.Where(d => Named(d.ObjectName))];
+
+    private List<string> RelevantTopics => [.. Chat.Mentions.Topics.Where(Named)];
+
+    private IReadOnlyList<string> ShownRepos => _showAll ? [.. Chat.Mentions.Repos] : RelevantRepos;
+
+    private IReadOnlyList<MentionedDbObject> ShownDb => _showAll ? Chat.Mentions.DbObjects : RelevantDb;
+
+    private IReadOnlyList<string> ShownTopics => _showAll ? [.. Chat.Mentions.Topics] : RelevantTopics;
+
+
+    private static string N(long? value) => (value ?? 0).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private ChatTurn? Shown => _focus ?? Chat.Turns.LastOrDefault(t => t.Role == "assistant");
+
+    protected override void OnInitialized()
+    {
+        Chat.Changed += OnChanged;
+        _self = DotNetObjectReference.Create(this);
+    }
+
+    public void Dispose()
+    {
+        Chat.Changed -= OnChanged;
+        _ = Js.InvokeVoidAsync("loom.stopDictation").AsTask().ContinueWith(_ => { }, TaskScheduler.Default);
+        _self?.Dispose();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string StatusText() => Chat.Turns.LastOrDefault() is { RunningTool: { } tool }
+        ? $"Calling {tool.Name}"
+        : Chat.Turns.LastOrDefault() is { ToolCalls.Count: > 0, Text.Length: 0 } ? "Working out the answer" : Chat.Turns.LastOrDefault() is { Text.Length: > 0 } ? "Writing the answer" : "Thinking";
+
+    private async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            Send();
+            await Task.CompletedTask;
+        }
+    }
+
+    private void Send()
+    {
+        var question = _input.Trim();
+        if (question.Length == 0)
+        {
+            return;
+        }
+
+        _input = string.Empty;
+        _focus = null;
+        _tab = "activity";
+        if (_listening)
+        {
+            _ = Js.InvokeVoidAsync("loom.stopDictation").AsTask().ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+
+        Chat.Send(question);
+    }
+
+    private void NewChat()
+    {
+        _focus = null;
+        Chat.Reset();
+    }
+
+    private void ShowActivity(ChatTurn turn)
+    {
+        _focus = turn;
+        _tab = "activity";
+    }
+
+    private async Task CopyAsync(ChatTurn turn)
+    {
+        await Js.InvokeVoidAsync("loom.copyText", turn.DisplayText);
+        turn.Copied = true;
+        StateHasChanged();
+        await Task.Delay(2000);
+        turn.Copied = false;
+        StateHasChanged();
+    }
+}

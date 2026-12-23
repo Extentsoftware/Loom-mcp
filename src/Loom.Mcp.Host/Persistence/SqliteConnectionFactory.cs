@@ -1,0 +1,41 @@
+using Loom.Mcp.Host.Options;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
+
+namespace Loom.Mcp.Host.Persistence;
+
+public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
+{
+    private readonly string _connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = options.Value.DatabasePath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Cache = SqliteCacheMode.Shared,
+    }.ToString();
+
+    public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    public async Task InitialiseAsync(CancellationToken cancellationToken)
+    {
+        // On App Service the persistent /home share is mounted empty, so the folder has to be made before SQLite can create the file.
+        var folder = Path.GetDirectoryName(Path.GetFullPath(options.Value.DatabasePath));
+        if (!string.IsNullOrEmpty(folder))
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(CatalogueSchema.CreateAll, cancellationToken: cancellationToken));
+        var columns = await connection.QueryAsync<string>(new CommandDefinition("SELECT name FROM pragma_table_info('Repos')", cancellationToken: cancellationToken));
+        if (!columns.Contains("ReadmeText", StringComparer.OrdinalIgnoreCase))
+        {
+            await connection.ExecuteAsync(new CommandDefinition("ALTER TABLE Repos ADD COLUMN ReadmeText TEXT NULL", cancellationToken: cancellationToken));
+        }
+    }
+}

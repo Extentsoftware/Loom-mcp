@@ -1,0 +1,79 @@
+@page "/compare"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Compare two repos</MudText>
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudAutocomplete T="string" Label="First repo" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:360px" SearchFunc="SearchReposAsync" CoerceValue="true" MaxItems="30" @bind-Value="_a" @bind-Value:after="RunAsync" />
+    <MudText>vs</MudText>
+    <MudAutocomplete T="string" Label="Second repo" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:360px" SearchFunc="SearchReposAsync" CoerceValue="true" MaxItems="30" @bind-Value="_b" @bind-Value:after="RunAsync" />
+</MudStack>
+
+@if (_message is not null)
+{
+    <MudText Class="muted">@_message</MudText>
+}
+else if (_result is { } r)
+{
+    <MudSimpleTable Hover="true">
+        <tbody>
+            <tr><th></th><th><MudLink Href="@($"repo/{Uri.EscapeDataString(r.A)}")">@r.A</MudLink></th><th><MudLink Href="@($"repo/{Uri.EscapeDataString(r.B)}")">@r.B</MudLink></th></tr>
+            <tr><td>What it is</td><td>@r.RoleA</td><td>@r.RoleB</td></tr>
+            <tr><td>Only this one</td><td><ul class="plain">@foreach (var x in r.OnlyA) { <li class="mono">@x</li> }</ul></td><td><ul class="plain">@foreach (var x in r.OnlyB) { <li class="mono">@x</li> }</ul></td></tr>
+        </tbody>
+    </MudSimpleTable>
+    <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">In common</MudText>
+    @if (r.DirectLink is not null) { <MudText><b>@r.DirectLink</b></MudText> }
+    <ul>
+        @if (r.SharedDatabaseObjects.Count > 0) { <li>Database objects: <span class="mono">@string.Join(", ", r.SharedDatabaseObjects)</span></li> }
+        @if (r.SharedTopics.Count > 0) { <li>Service Bus topics or messages: <span class="mono">@string.Join(", ", r.SharedTopics)</span></li> }
+        @if (r.SharedDependencies.Count > 0) { <li>Services both call: <span class="mono">@string.Join(", ", r.SharedDependencies)</span></li> }
+        @if (r.SharedHosting.Count > 0) { <li>Hosting: @string.Join(", ", r.SharedHosting)</li> }
+        @if (r.DirectLink is null && r.SharedDatabaseObjects.Count + r.SharedTopics.Count + r.SharedDependencies.Count + r.SharedHosting.Count == 0) { <li class="muted">Nothing in common was found.</li> }
+    </ul>
+}
+
+@code {
+    private string _a = string.Empty;
+    private string _b = string.Empty;
+    private IReadOnlyList<string> _repos = [];
+    private RepoComparison? _result;
+    private string? _message = "Pick two repos.";
+
+    [SupplyParameterFromQuery(Name = "a")]
+    public string? AQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "b")]
+    public string? BQuery { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _repos = (await Reader.ListReposAsync(null, null, CancellationToken.None)).Select(r => r.Name).ToList();
+        _a = AQuery ?? string.Empty;
+        _b = BQuery ?? string.Empty;
+        await RunAsync();
+    }
+
+    private Task<IEnumerable<string>> SearchReposAsync(string value, CancellationToken cancellationToken) =>
+        Task.FromResult<IEnumerable<string>>([.. _repos.Where(r => string.IsNullOrEmpty(value) || r.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(30)]);
+
+    private async Task RunAsync()
+    {
+        _result = null;
+        if (string.IsNullOrWhiteSpace(_a) || string.IsNullOrWhiteSpace(_b))
+        {
+            _message = "Pick two repos.";
+            return;
+        }
+
+        var first = await Reader.GetRepoAsync(_a.Trim(), CancellationToken.None);
+        var second = await Reader.GetRepoAsync(_b.Trim(), CancellationToken.None);
+        if (first is null || second is null)
+        {
+            _message = "Both names must be exact repo names (pick from the list).";
+            return;
+        }
+
+        _message = null;
+        _result = RepoComparer.Compare(first, second);
+    }
+}

@@ -1,0 +1,63 @@
+@page "/repos"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Repositories</MudText>
+
+@if (_status is { RepoCount: > 0 })
+{
+    <MudText Class="muted mb-3">Last scan finished @_status.FinishedAt: @_status.RepoCount repos, @_status.FailureCount failures.</MudText>
+}
+else if (_status is not null)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">The catalogue is empty. Run a scan (see the README) or point <code>Catalogue:DatabasePath</code> at a populated catalogue.db.</MudAlert>
+}
+
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Search name or README" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" @bind-Value="_text" @bind-Value:after="LoadAsync" />
+    <MudSelect T="string" Label="Hosting" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" @bind-Value="_hosting" @bind-Value:after="LoadAsync">
+        <MudSelectItem T="string" Value="@string.Empty">Any hosting</MudSelectItem>
+        @foreach (var kind in HostingKinds)
+        {
+            <MudSelectItem T="string" Value="@kind">@kind</MudSelectItem>
+        }
+    </MudSelect>
+    <MudText Class="muted">@_repos.Count shown</MudText>
+</MudStack>
+
+<MudSimpleTable Dense="true" Hover="true" Striped="true">
+    <thead><tr><th>Repo</th><th>Hosting</th><th>Endpoints</th><th>DB objects</th><th>Bus links</th><th>About</th></tr></thead>
+    <tbody>
+    @foreach (var repo in _repos)
+    {
+        <tr>
+            <td><MudLink Href="@($"repo/{Uri.EscapeDataString(repo.Name)}")">@repo.Name</MudLink></td>
+            <td>@foreach (var h in repo.Hosting.Distinct()) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@h</MudChip> }</td>
+            <td>@repo.Endpoints</td>
+            <td>@repo.DatabaseObjects</td>
+            <td>@repo.BusLinks</td>
+            <td class="muted">@Truncate(repo.ReadmeSummary)</td>
+        </tr>
+    }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    private static readonly string[] HostingKinds = ["kubernetes", "helm-chart", "container-image", "azure-pipeline", "github-actions", "pipeline", "azure-function", "azure-container-app", "service-name"];
+
+    private IReadOnlyList<RepoSummary> _repos = [];
+    private ScanStatus? _status;
+    private string? _text;
+    private string _hosting = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _status = await Reader.GetScanStatusAsync(CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        _repos = await Reader.ListReposAsync(_text, string.IsNullOrEmpty(_hosting) ? null : _hosting, CancellationToken.None);
+
+    private static string Truncate(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : text.Length <= 140 ? text : text[..140] + "…";
+}

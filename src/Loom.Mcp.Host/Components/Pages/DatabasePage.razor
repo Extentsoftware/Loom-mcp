@@ -1,0 +1,37 @@
+@page "/database"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Database usage</MudText>
+<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudTextField T="string" Label="Table or procedure name" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" @bind-Value="_text" @bind-Value:after="LoadAsync" />
+    <MudText Color="Color.Secondary">@_hits.Count rows (max 500)</MudText>
+</MudStack>
+<MudSimpleTable Dense="true" Hover="true" Striped="true">
+    <thead><tr><th>Object</th><th>Type</th><th>Operation</th><th>Repo</th><th>Files</th><th>Example</th></tr></thead>
+    <tbody>
+    @foreach (var h in _hits)
+    {
+        <tr>
+            <td class="mono">@h.ObjectName</td><td>@h.ObjectType</td><td>@h.Operation</td>
+            <td><MudLink Href="@($"repo/{Uri.EscapeDataString(h.Repo)}")">@h.Repo</MudLink></td>
+            <td>@h.FileCount</td><td class="muted mono">@h.ExampleFile</td>
+        </tr>
+    }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    private IReadOnlyList<DbUsageHit> _hits = [];
+    private string? _text;
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        _text = Query;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync() => _hits = await Reader.FindDbUsageAsync(_text, null, 500, CancellationToken.None);
+}

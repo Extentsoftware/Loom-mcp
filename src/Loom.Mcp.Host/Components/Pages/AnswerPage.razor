@@ -1,0 +1,38 @@
+@page "/answer/{Id}"
+@inject ISavedAnswerStore Store
+@inject IJSRuntime Js
+
+@if (_answer is null)
+{
+    <MudText>@(_loaded ? "That shared answer was not found." : "Loading…")</MudText>
+}
+else
+{
+    <MudText Typo="Typo.h4" GutterBottom="true">Shared answer</MudText>
+    <MudText Color="Color.Secondary" Class="mb-3">Asked @_answer.CreatedAt</MudText>
+    <div class="turn user">@_answer.Question</div>
+    <div class="turn assistant"><Markdown Text="@_answer.Markdown" /></div>
+    <MudStack Row="true" Spacing="2" Class="mt-3">
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="CopyAsync">Copy markdown</MudButton>
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadAsync">Download .md</MudButton>
+        <MudButton Variant="Variant.Text" Href="">Ask your own question</MudButton>
+    </MudStack>
+}
+
+@code {
+    private SavedAnswer? _answer;
+    private bool _loaded;
+
+    [Parameter]
+    public string Id { get; set; } = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _answer = await Store.GetAsync(Id, CancellationToken.None);
+        _loaded = true;
+    }
+
+    private Task CopyAsync() => Js.InvokeVoidAsync("loom.copyText", _answer!.Markdown).AsTask();
+
+    private Task DownloadAsync() => Js.InvokeVoidAsync("loom.downloadText", $"answer-{Id}.md", $"# {_answer!.Question}\n\n{_answer.Markdown}").AsTask();
+}

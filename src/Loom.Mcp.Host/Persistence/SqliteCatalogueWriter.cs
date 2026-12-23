@@ -1,0 +1,88 @@
+using System.Globalization;
+using System.Text.Json;
+using Loom.Mcp.Core.Scanning;
+using Loom.Mcp.Host.Persistence.Mapping;
+using Dapper;
+using Microsoft.Data.Sqlite;
+
+namespace Loom.Mcp.Host.Persistence;
+
+public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) : ICatalogueWriter
+{
+    private const string ClearAll = """
+        DELETE FROM Repos WHERE 1 = 1;
+        DELETE FROM Hosting WHERE 1 = 1;
+        DELETE FROM DeploymentUnits WHERE 1 = 1;
+        DELETE FROM Endpoints WHERE 1 = 1;
+        DELETE FROM DbAccess WHERE 1 = 1;
+        DELETE FROM BusLinks WHERE 1 = 1;
+        DELETE FROM ServiceLinks WHERE 1 = 1;
+        DELETE FROM RepoMeta WHERE 1 = 1;
+        DELETE FROM SecretRefs WHERE 1 = 1;
+        """;
+
+    public async Task SaveAsync(ScanResult result, DateTimeOffset startedAt, DateTimeOffset finishedAt, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+        var before = await ChangeDetector.FromDatabaseAsync(connection, transaction, cancellationToken);
+        var changes = ChangeDetector.Diff(before, ChangeDetector.FromScan(result), finishedAt.ToString("O", CultureInfo.InvariantCulture));
+        await connection.ExecuteAsync(new CommandDefinition(ClearAll, transaction: transaction, cancellationToken: cancellationToken));
+        await InsertReposAsync(connection, transaction, result, cancellationToken);
+        await InsertScanAsync(connection, transaction, result, startedAt, finishedAt, cancellationToken);
+        await Run(connection, transaction,
+            "INSERT INTO Changes (At, Repo, Kind, ChangeType, Detail) VALUES (@At, @Repo, @Kind, @ChangeType, @Detail)", changes, cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM Changes WHERE At < @cutoff", new { cutoff = finishedAt.AddDays(-90).ToString("O", CultureInfo.InvariantCulture) }, transaction, cancellationToken: cancellationToken));
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task InsertReposAsync(SqliteConnection connection, SqliteTransaction transaction, ScanResult result, CancellationToken ct)
+    {
+        await Run(connection, transaction,
+            "INSERT INTO Repos (Name, Url, Branch, ReadmeSummary, ReadmeText) VALUES (@Name, @Url, @Branch, @ReadmeSummary, @ReadmeText)",
+            result.Repos.Select(r => new { r.Name, r.Url, r.Branch, r.ReadmeSummary, r.ReadmeText }), ct);
+        await Run(connection, transaction,
+            "INSERT INTO RepoMeta (Repo, Kind, Value, SourceFile) VALUES (@Repo, @Kind, @Value, @SourceFile)",
+            result.Repos.SelectMany(r => r.Meta.Select(m => new { Repo = r.Name, m.Kind, m.Value, m.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO Hosting (Repo, Kind, Evidence) VALUES (@Repo, @Kind, @Evidence)",
+            result.Repos.SelectMany(r => r.Hosting.Select(h => new { Repo = r.Name, h.Kind, h.Evidence })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO DeploymentUnits (Repo, Name, Platform, Workload, Root, Evidence, ProjectRoots) VALUES (@Repo, @Name, @Platform, @Workload, @Root, @Evidence, @ProjectRoots)",
+            result.Repos.SelectMany(r => r.Units.Select(u => new { Repo = r.Name, u.Name, u.Platform, u.Workload, u.Root, u.Evidence, ProjectRoots = u.JoinRoots() })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO Endpoints (Repo, Visibility, Method, Route, SourceFile) VALUES (@Repo, @Visibility, @Method, @Route, @SourceFile)",
+            result.Repos.SelectMany(r => r.Endpoints.Select(e => new { Repo = r.Name, e.Visibility, e.Method, e.Route, e.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO DbAccess (Repo, ObjectType, ObjectName, Operation, SourceFile) VALUES (@Repo, @ObjectType, @ObjectName, @Operation, @SourceFile)",
+            result.Repos.SelectMany(r => r.DbAccess.Select(d => new { Repo = r.Name, d.ObjectType, d.ObjectName, d.Operation, d.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO BusLinks (Repo, Direction, Topic, Subscription, MessageType, SourceFile) VALUES (@Repo, @Direction, @Topic, @Subscription, @MessageType, @SourceFile)",
+            result.Repos.SelectMany(r => r.BusLinks.Select(b => new { Repo = r.Name, b.Direction, b.Topic, b.Subscription, b.MessageType, b.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile)",
+            result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO SecretRefs (Repo, Name, Kind, Confidence, Vault, SourceFile) VALUES (@Repo, @Name, @Kind, @Confidence, @Vault, @SourceFile)",
+            result.Repos.SelectMany(r => r.SecretRefs.Select(x => new { Repo = r.Name, x.Name, x.Kind, x.Confidence, x.Vault, x.SourceFile })), ct);
+    }
+
+    private static Task<int> InsertScanAsync(SqliteConnection connection, SqliteTransaction transaction, ScanResult result,
+        DateTimeOffset startedAt, DateTimeOffset finishedAt, CancellationToken ct) =>
+        Run(connection, transaction,
+            "INSERT INTO Scans (StartedAt, FinishedAt, RepoCount, FailureCount, Failures) VALUES (@StartedAt, @FinishedAt, @RepoCount, @FailureCount, @Failures)",
+            [new
+            {
+                StartedAt = startedAt.ToString("O", CultureInfo.InvariantCulture),
+                FinishedAt = finishedAt.ToString("O", CultureInfo.InvariantCulture),
+                RepoCount = result.Repos.Count,
+                FailureCount = result.Failures.Count,
+                Failures = JsonSerializer.Serialize(result.Failures),
+            }],
+            ct);
+
+    private static Task<int> Run<T>(SqliteConnection connection, SqliteTransaction transaction, string sql, IEnumerable<T> rows, CancellationToken ct) =>
+        connection.ExecuteAsync(new CommandDefinition(sql, rows.ToList(), transaction, cancellationToken: ct));
+}

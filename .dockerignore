@@ -1,0 +1,11 @@
+**/.git
+**/.vs
+**/.vscode
+**/obj
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/appsettings.Development.json
+**/launchSettings.json
+docs
+tests

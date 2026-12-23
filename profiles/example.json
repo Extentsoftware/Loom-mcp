@@ -1,0 +1,22 @@
+{
+  "Auth": {
+    "Provider": "Oidc"
+  },
+  "Oidc": {
+    "Authority": "https://login.example.com/",
+    "ClientId": "your-client-id"
+  },
+  "Chat": {
+    "Endpoint": "https://your-resource.openai.azure.com",
+    "Deployment": "your-deployment"
+  },
+  "Catalogue": {
+    "LocalRoot": "C:\\src",
+    "ServicePrefixes": "acme",
+    "AzureDevOps": {
+      "Organization": "your-org",
+      "Project": "your-project",
+      "Stages": [ "DEV", "UAT", "PROD" ]
+    }
+  }
+}

@@ -1,0 +1,219 @@
+@page "/settings"
+@using Loom.Mcp.Host.Settings
+@inject SettingsAccess Access
+@inject SettingsService Settings
+@inject Loom.Mcp.Host.Discovery.DiscoveryPlugins Plugins
+@inject Loom.Mcp.Host.Discovery.DiscoveryPreview Preview
+
+<MudText Typo="Typo.h4" GutterBottom="true">Settings</MudText>
+
+@if (_state is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_state == AccessState.NeedsToken)
+{
+    <MudPaper Outlined="true" Class="pa-4" Style="max-width:560px">
+        <MudText Typo="Typo.h6" GutterBottom="true">Setup token</MudText>
+        <MudText Class="mb-3">Settings are open to whoever runs this server. Enter the setup token from the server's log, or the LOOM_SETUP_TOKEN value if one was set.</MudText>
+        <MudTextField T="string" @bind-Value="_token" InputType="InputType.Password" Label="Setup token" Variant="Variant.Outlined" Immediate="true" autocomplete="off" OnKeyUp="TokenKeyAsync" />
+        @if (_tokenError)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">That token is not valid.</MudAlert>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="UnlockAsync">Unlock</MudButton>
+    </MudPaper>
+}
+else if (_state == AccessState.Denied)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">Only the configured admin can change settings. Ask the admin, or start the server with LOOM_SETUP_TOKEN set to get back in.</MudAlert>
+}
+else
+{
+    @if (Settings.RestartPending)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+            Saved changes include settings that only apply after a restart.
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Class="ml-3" OnClick="RestartAsync" Disabled="@_restarting">Restart now</MudButton>
+        </MudAlert>
+    }
+
+    @if (_restarting)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">Restarting. Reload this page in a few seconds. If you run Loom from a terminal, start it again.</MudAlert>
+    }
+
+    <MudText Class="muted mb-4">Values set by environment variables cannot be changed here. Secrets are write-only: once saved they are never shown again.</MudText>
+
+    @foreach (var group in _views.GroupBy(v => v.Definition.Group))
+    {
+        <MudPaper Outlined="true" Class="pa-4 mb-4">
+            <MudText Typo="Typo.h6" GutterBottom="true">@group.Key</MudText>
+            @foreach (var view in group)
+            {
+                <SettingField Setting="view" Edits="_edits" Clears="_clears" />
+            }
+        </MudPaper>
+    }
+
+    @foreach (var error in _errors)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-2">@error</MudAlert>
+    }
+
+    @foreach (var note in _notes)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-2">@note</MudAlert>
+    }
+
+    <MudStack Row="true" Spacing="2" Class="mb-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@_busy">Save</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync" Disabled="@_busy">Test repository source</MudButton>
+    </MudStack>
+
+    @if (_testResult is not null)
+    {
+        <MudAlert Severity="@(_testResult.StartsWith("Connected", StringComparison.Ordinal) ? Severity.Success : Severity.Error)" Variant="Variant.Outlined" Class="mb-4">@_testResult</MudAlert>
+    }
+
+    <MudExpansionPanels Class="mb-4">
+        <MudExpansionPanel Text="Try a discovery plugin on a repository">
+            <MudText Class="muted mb-3">Runs the plugin with its saved settings (not unsaved edits) over one repository and shows the facts it finds. The plugin runs even if it is switched off.</MudText>
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                <MudSelect T="string" @bind-Value="_previewPlugin" Label="Plugin" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px">
+                    @foreach (var info in Plugins.Infos)
+                    {
+                        <MudSelectItem T="string" Value="@info.Id">@info.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField T="string" @bind-Value="_previewRepo" Label="Repository name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="PreviewAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_previewPlugin) || string.IsNullOrWhiteSpace(_previewRepo))">Run</MudButton>
+            </MudStack>
+            @if (_preview is not null)
+            {
+                <MudAlert Severity="@(_preview.Ok ? Severity.Success : Severity.Error)" Variant="Variant.Outlined" Class="mt-3">@_preview.Message</MudAlert>
+                @if (_preview.Facts is not null)
+                {
+                    <pre class="mt-2" style="max-height:420px;overflow:auto">@_preview.Facts</pre>
+                }
+            }
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+
+    <MudExpansionPanels>
+        <MudExpansionPanel Text="Change history">
+            @if (_audit.Count == 0)
+            {
+                <MudText Class="muted">Nothing has been changed here yet.</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead><tr><th>When (UTC)</th><th>Who</th><th>Setting</th><th>Change</th></tr></thead>
+                    <tbody>
+                    @foreach (var entry in _audit)
+                    {
+                        <tr><td>@entry.At.ToString("yyyy-MM-dd HH:mm")</td><td>@entry.Actor</td><td>@entry.Key</td><td>@entry.Action</td></tr>
+                    }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+}
+
+@code {
+    private readonly Dictionary<string, string?> _edits = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _clears = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<SettingView> _views = [];
+    private IReadOnlyList<SettingsAuditEntry> _audit = [];
+    private IReadOnlyList<string> _errors = [];
+    private IReadOnlyList<string> _notes = [];
+    private AccessState? _state;
+    private string? _token;
+    private string? _testResult;
+    private bool _tokenError;
+    private bool _busy;
+    private bool _restarting;
+    private string? _previewPlugin;
+    private string? _previewRepo;
+    private Loom.Mcp.Host.Discovery.PreviewResult? _preview;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = await Access.EvaluateAsync();
+        Reload();
+    }
+
+    private void Reload()
+    {
+        if (_state != AccessState.Granted)
+        {
+            return;
+        }
+
+        _views = Settings.Describe();
+        _audit = Settings.RecentAudit();
+    }
+
+    private Task TokenKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" ? UnlockAsync() : Task.CompletedTask;
+
+    private async Task UnlockAsync()
+    {
+        _tokenError = !Access.Supply(_token);
+        _token = null;
+        _state = await Access.EvaluateAsync();
+        Reload();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var edits = new List<SettingEdit>();
+        foreach (var view in _views.Where(v => !v.Locked))
+        {
+            var key = view.Definition.Key;
+            if (_clears.Contains(key))
+            {
+                edits.Add(new SettingEdit(key, null, Clear: true));
+            }
+            else if (_edits.TryGetValue(key, out var value) && (view.Definition.Secret ? !string.IsNullOrWhiteSpace(value) : (value ?? string.Empty) != (view.Value ?? string.Empty)))
+            {
+                edits.Add(new SettingEdit(key, value));
+            }
+        }
+
+        var result = await Settings.SaveAsync(edits, Access);
+        _errors = result.Errors;
+        _notes = result.Saved ? [edits.Count == 0 ? "Nothing to change." : "Saved.", .. result.Notes] : [];
+        if (result.Saved)
+        {
+            _edits.Clear();
+            _clears.Clear();
+        }
+
+        _state = await Access.EvaluateAsync();
+        Reload();
+        _busy = false;
+    }
+
+    private async Task TestAsync()
+    {
+        _busy = true;
+        _testResult = "Testing...";
+        StateHasChanged();
+        _testResult = await Settings.TestSourceAsync(Access, CancellationToken.None);
+        _busy = false;
+    }
+
+    private async Task PreviewAsync()
+    {
+        _busy = true;
+        _preview = new Loom.Mcp.Host.Discovery.PreviewResult(true, "Running...", null);
+        StateHasChanged();
+        _preview = await Preview.RunAsync(Access, _previewPlugin!, _previewRepo!, CancellationToken.None);
+        _busy = false;
+    }
+
+    private async Task RestartAsync() => _restarting = await Settings.RestartAsync(Access);
+}
