@@ -12,7 +12,7 @@ public static class SystemGrouper
 
     public static string SystemOf(string repo, PlatformNaming? naming = null)
     {
-        var name = repo.ToLowerInvariant();
+        var name = Sources.RepoKey.ShortName(repo).ToLowerInvariant();
         if (name.StartsWith("db-", StringComparison.Ordinal))
         {
             name = name[3..];

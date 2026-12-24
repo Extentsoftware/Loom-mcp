@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Loom.Mcp.Host.Sources;
 
 /// <summary>
+/// One project's reader; <see cref="ProjectPipelineStatusSource"/> makes one per Azure DevOps source.
 /// Reads what was deployed to each environment from Azure DevOps (multi-stage YAML pipelines record every deployment
 /// against an environment) and the build behind each one. Read-only; results are cached briefly because this is live data.
 /// </summary>
@@ -28,11 +29,6 @@ public sealed partial class AzureDevOpsPipelineStatusSource(HttpClient http, IOp
 
     public async Task<PipelineSnapshot> GetAsync(CancellationToken cancellationToken)
     {
-        if (!IsAzureDevOps)
-        {
-            return Failed(Ado.Stages, "Deployment and pipeline views read Azure DevOps. They are not available for the " + options.Value.Source + " source.");
-        }
-
         if (Fresh(_cached) is { } hit)
         {
             return hit;
@@ -55,14 +51,12 @@ public sealed partial class AzureDevOpsPipelineStatusSource(HttpClient http, IOp
         }
     }
 
-    private bool IsAzureDevOps => string.Equals(options.Value.Source, "AzureDevOps", StringComparison.OrdinalIgnoreCase);
-
     private PipelineSnapshot? Fresh(PipelineSnapshot? snapshot) =>
         snapshot is not null && DateTimeOffset.UtcNow - snapshot.FetchedAt < TimeSpan.FromSeconds(Ado.PipelineCacheSeconds) ? snapshot : null;
 
     private async Task<PipelineSnapshot> LoadAsync(CancellationToken ct)
     {
-        var stages = Ado.Stages;
+        var stages = Ado.StageList;
         var warnings = new List<string>();
         try
         {

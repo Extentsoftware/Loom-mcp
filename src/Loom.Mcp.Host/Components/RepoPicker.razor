@@ -1,0 +1,84 @@
+@using Loom.Mcp.Host.Settings
+@inject RepoBrowser Browser
+@inject SettingsAccess Access
+
+<MudSwitch T="bool" @bind-Value="Entry.All" @bind-Value:after="ShowIfPickingAsync" Color="Color.Primary" Label="All repositories, including ones added later" />
+
+@if (!Entry.All)
+{
+    @if (_busy)
+    {
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+    }
+    else if (_result?.Error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Class="my-2">@error</MudAlert>
+    }
+    else if (_result is not null)
+    {
+        <MudTextField @bind-Value="_filter" Label="@($"Filter {_result.Repositories.Count} repositories")" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Clearable="true" />
+        <div style="max-height:260px;overflow:auto">
+            @foreach (var repo in Shown)
+            {
+                <div @key="repo">
+                    <MudCheckBox T="bool" Value="@IsPicked(repo)" ValueChanged="@(on => Pick(repo, on))" Label="@repo" Color="Color.Primary" Dense="true" />
+                </div>
+            }
+        </div>
+        @if (_result.Repositories.Count == 0)
+        {
+            <MudText Class="muted">Nothing found. A folder counts only if it is a git clone; private repos need a token on the source.</MudText>
+        }
+    }
+
+    <div class="mt-2">
+        <MudText Typo="Typo.subtitle2">Picked (@Entry.Repositories.Count)</MudText>
+        @foreach (var repo in Entry.Repositories)
+        {
+            <MudChip T="string" @key="repo" Size="Size.Small" OnClose="@(_ => Pick(repo, false))">@repo</MudChip>
+        }
+    </div>
+}
+
+@code {
+    private RepoBrowseResult? _result;
+    private string? _listed;
+    private string? _filter;
+    private bool _busy;
+
+    [Parameter, EditorRequired]
+    public GroupEntryForm Entry { get; set; } = default!;
+
+    /// <summary>Passed alongside the entry, which is mutated in place, so a change of source is seen.</summary>
+    [Parameter, EditorRequired]
+    public string Source { get; set; } = string.Empty;
+
+    private IEnumerable<string> Shown => _result!.Repositories.Where(r => string.IsNullOrWhiteSpace(_filter) || r.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override Task OnParametersSetAsync() => ShowIfPickingAsync();
+
+    private async Task ShowIfPickingAsync()
+    {
+        if (Entry.All || Source.Length == 0 || _listed == Source)
+        {
+            return;
+        }
+
+        _listed = Source;
+        _filter = null;
+        _busy = true;
+        _result = await Browser.ListAsync(Source, Access, CancellationToken.None);
+        _busy = false;
+    }
+
+    private bool IsPicked(string repo) => Entry.Repositories.Contains(repo, StringComparer.OrdinalIgnoreCase);
+
+    private void Pick(string repo, bool on)
+    {
+        Entry.Repositories.RemoveAll(r => r.Equals(repo, StringComparison.OrdinalIgnoreCase));
+        if (on)
+        {
+            Entry.Repositories.Add(repo);
+        }
+    }
+}

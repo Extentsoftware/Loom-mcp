@@ -5,7 +5,7 @@ using Loom.Mcp.Core.Sources;
 namespace Loom.Mcp.Core.Extraction;
 
 /// <summary>
-/// Finds what a repo deploys. A Dockerfile, a Helm chart or an Azure Functions host.json marks a unit; the folder holding it is
+/// Finds what a repo deploys. A Dockerfile, a Helm chart, an Azure Functions host.json or a .NET MAUI project marks a unit; the folder holding it is
 /// the unit's root. The platform is only named when the repo proves it: a chart means Kubernetes, and a pipeline that mentions
 /// the unit and runs <c>az container create</c> or <c>az containerapp</c> means a container instance or container app.
 /// A Dockerfile with neither stays "container".
@@ -25,6 +25,12 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
         var paths = files.Paths.Where(p => !RepoPathFilter.IsIgnored(p) && !RepoPathFilter.IsTestPath(p) && !IsDevOnly(p)).ToList();
         var drafts = new Dictionary<string, Draft>(StringComparer.OrdinalIgnoreCase);
 
+        var chartFolders = paths.Where(p => RepoPathFilter.FileName(p).Equals("Chart.yaml", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(p => Dir(Dir(p)), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var path in paths)
         {
             var name = RepoPathFilter.FileName(path);
@@ -34,7 +40,14 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
             }
             else if (name.Equals("Chart.yaml", StringComparison.OrdinalIgnoreCase))
             {
-                AddChart(files, paths, path, drafts);
+                AddChart(files, paths, path, drafts, chartFolders);
+            }
+            else if (name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && files.ReadText(path) is { } project && MauiRegex().IsMatch(project))
+            {
+                var draft = Get(drafts, Dir(path));
+                draft.Platform = "maui";
+                draft.Workload = AndroidRegex().IsMatch(project) ? "android app" : "app";
+                draft.Evidence.Add(path);
             }
             else if (name.Equals("host.json", StringComparison.OrdinalIgnoreCase))
             {
@@ -46,6 +59,7 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
         }
 
         MergeLonelyChart(drafts);
+        MergeChartsWithTheirImages(files, paths, drafts);
         AssignPipelinePlatforms(files, paths, drafts);
 
         foreach (var draft in drafts.Values.OrderBy(d => d.Root, StringComparer.OrdinalIgnoreCase))
@@ -54,11 +68,12 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
         }
     }
 
-    private static void AddChart(IRepoFiles files, List<string> paths, string chartFile, Dictionary<string, Draft> drafts)
+    private static void AddChart(IRepoFiles files, List<string> paths, string chartFile, Dictionary<string, Draft> drafts, HashSet<string> chartFolders)
     {
         var chartDir = Dir(chartFile);
         var parent = Dir(chartDir);
-        var root = RepoPathFilter.FileName(parent).Equals("charts", StringComparison.OrdinalIgnoreCase) ? Dir(parent) : chartDir;
+        // A lone chart under charts/ describes the folder above it; several side by side are each their own deployment.
+        var root = RepoPathFilter.FileName(parent).Equals("charts", StringComparison.OrdinalIgnoreCase) && !chartFolders.Contains(parent) ? Dir(parent) : chartDir;
         var draft = Get(drafts, root);
         draft.Platform = "kubernetes";
         draft.Evidence.Add(chartFile);
@@ -92,6 +107,30 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
         imageOnly[0].Evidence.AddRange(chartOnly[0].Evidence);
         drafts.Remove(chartOnly[0].Root);
     }
+
+    // With several charts, a chart belongs to a Dockerfile when its values name an image called after that folder.
+    private static void MergeChartsWithTheirImages(IRepoFiles files, List<string> paths, Dictionary<string, Draft> drafts)
+    {
+        foreach (var image in drafts.Values.Where(d => d.Dockerfile is not null && d.Platform is null && d.Root.Length > 0).ToList())
+        {
+            var wanted = Plain(FolderName(image.Root));
+            var chart = drafts.Values.FirstOrDefault(c => c.Dockerfile is null && c.Platform == "kubernetes"
+                && paths.Where(p => IsYaml(p) && p.StartsWith(c.Root + "/values", StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(p => RepositoryRegex().Matches(files.ReadText(p) ?? string.Empty))
+                    .Any(m => Plain(m.Groups[1].Value.Split('/')[^1]) == wanted));
+            if (chart is null)
+            {
+                continue;
+            }
+
+            image.Platform = chart.Platform;
+            image.Workload = chart.Workload;
+            image.Evidence.AddRange(chart.Evidence);
+            drafts.Remove(chart.Root);
+        }
+    }
+
+    private static string Plain(string name) => new([.. name.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 
     private static void AssignPipelinePlatforms(IRepoFiles files, List<string> paths, Dictionary<string, Draft> drafts)
     {
@@ -241,6 +280,15 @@ public sealed partial class DeploymentUnitExtractor : IDiscoveryPlugin
             return new DeploymentUnitFact(name, Platform ?? "container", Workload ?? "container", Root, string.Join(", ", evidence.Distinct()), projectRoots);
         }
     }
+
+    [GeneratedRegex(@"<UseMaui>\s*true\s*</UseMaui>", RegexOptions.IgnoreCase)]
+    private static partial Regex MauiRegex();
+
+    [GeneratedRegex(@"net\d+\.\d+-android", RegexOptions.IgnoreCase)]
+    private static partial Regex AndroidRegex();
+
+    [GeneratedRegex(@"^\s*repository:\s*[""']?([\w./-]+)", RegexOptions.Multiline)]
+    private static partial Regex RepositoryRegex();
 
     [GeneratedRegex(@"^name:\s*(\S+)", RegexOptions.Multiline)]
     private static partial Regex ChartNameRegex();

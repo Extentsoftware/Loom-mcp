@@ -7,6 +7,7 @@ using Loom.Mcp.Core.Extraction;
 using Loom.Mcp.Host.Chat;
 using Loom.Mcp.Host.Components;
 using Loom.Mcp.Host.Discovery;
+using Loom.Mcp.Host.Groups;
 using Loom.Mcp.Core.Scanning;
 using Loom.Mcp.Core.Sources;
 using Loom.Mcp.Host.Options;
@@ -48,6 +49,8 @@ builder.Services.Configure<SetupOptions>(builder.Configuration.GetSection(SetupO
 builder.Services.AddSingleton<SetupToken>();
 builder.Services.AddHostedService<SetupTokenAnnouncer>();
 builder.Services.AddSingleton<SettingsService>();
+builder.Services.AddSingleton<SourceProfileService>();
+builder.Services.AddSingleton<RepoBrowser>();
 builder.Services.AddScoped<SettingsAccess>();
 
 builder.Services.Configure<CatalogueOptions>(builder.Configuration.GetSection(CatalogueOptions.SectionName));
@@ -62,15 +65,10 @@ builder.Services.PostConfigure<CatalogueOptions>(o =>
 builder.Services.AddSingleton<IOptions<CatalogueOptions>, LiveOptions<CatalogueOptions>>();
 
 builder.Services.AddSingleton<SqliteConnectionFactory>();
-builder.Services.AddSingleton<ICatalogueWriter, SqliteCatalogueWriter>();
 builder.Services.AddSingleton<ISavedAnswerStore, SqliteSavedAnswerStore>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IAccessTokenStore, SqliteAccessTokenStore>();
-builder.Services.AddSingleton<ICatalogueReader, SqliteCatalogueReader>();
-builder.Services.AddSingleton<Loom.Mcp.Host.Readme.IReadmeBriefStore, Loom.Mcp.Host.Readme.SqliteReadmeBriefStore>();
 builder.Services.AddSingleton<Loom.Mcp.Host.Readme.IReadmeSummariser, Loom.Mcp.Host.Readme.ChatReadmeSummariser>();
-builder.Services.AddSingleton<Loom.Mcp.Host.Readme.ReadmeBriefService>();
-builder.Services.AddSingleton<Loom.Mcp.Host.Insights.PipelineInsights>();
 
 builder.Services.AddSingleton<IFactExtractor, ReadmeExtractor>();
 builder.Services.AddSingleton<IFactExtractor, HostingExtractor>();
@@ -84,26 +82,32 @@ builder.Services.AddSingleton<IFactExtractor, KeyVaultSecretExtractor>();
 builder.Services.AddSingleton<IFactExtractor, ServiceBusExtractor>();
 builder.Services.AddSingleton<IFactExtractor, OwnershipExtractor>();
 builder.Services.AddSingleton<IFactExtractor, RunFactsExtractor>();
-builder.Services.AddSingleton(PlatformNaming.Parse(builder.Configuration[$"{CatalogueOptions.SectionName}:{nameof(CatalogueOptions.ServicePrefixes)}"]));
-builder.Services.AddSingleton<RepoScanner>();
+builder.Services.AddSingleton<IFactExtractor, ContainerLinkExtractor>();
 builder.Services.AddSingleton<DiscoveryPlugins>();
-builder.Services.AddSingleton<DiscoveryStamp>();
-builder.Services.AddSingleton<DiscoveryPreview>();
 builder.Services.AddSingleton(sp => new SettingDefinitions(sp.GetRequiredService<DiscoveryPlugins>().Definitions()));
 
 builder.Services.AddSingleton<IAzureDevOpsTokenProvider, DefaultAzureCredentialTokenProvider>();
-builder.Services.AddTransient<AzureDevOpsAuthHandler>();
-builder.Services.AddHttpClient<IPipelineStatusSource, AzureDevOpsPipelineStatusSource>(c => c.Timeout = TimeSpan.FromMinutes(2))
-    .AddHttpMessageHandler<AzureDevOpsAuthHandler>();
+builder.Services.AddHttpClient(PipelineReaders.HttpClientName);
 
-builder.Services.AddHttpClient<AzureDevOpsRepoSource>(c => c.Timeout = TimeSpan.FromMinutes(15))
-    .AddHttpMessageHandler<AzureDevOpsAuthHandler>();
-builder.Services.AddHttpClient<GitHubRepoSource>(c => c.Timeout = TimeSpan.FromMinutes(15));
-builder.Services.AddTransient<LocalFolderRepoSource>();
-builder.Services.AddSingleton<IRepoSource, ConfiguredRepoSource>();
+builder.Services.AddHttpClient(AzureDevOpsRepoSourceFactory.HttpClientName);
+builder.Services.AddHttpClient(GitHubRepoSourceFactory.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(15));
+builder.Services.AddSingleton<IRepoSourceFactory, LocalFolderRepoSourceFactory>();
+builder.Services.AddSingleton<IRepoSourceFactory, AzureDevOpsRepoSourceFactory>();
+builder.Services.AddSingleton<IRepoSourceFactory, GitHubRepoSourceFactory>();
 
-builder.Services.AddSingleton<ScanMonitor>();
-builder.Services.AddSingleton<CatalogueScanService>();
+// Each group has its own catalogue, scan and sources. These resolve to the group being looked at.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<CatalogueGroups>();
+builder.Services.AddScoped<GroupSelection>();
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Reader);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Source);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Naming);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Scans);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.ReadmeBriefs);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Pipelines);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Stamp);
+builder.Services.AddScoped(sp => sp.GetRequiredService<GroupSelection>().Current.Preview);
+builder.Services.AddScoped<Loom.Mcp.Host.Insights.PipelineInsights>();
 builder.Services.AddHostedService<ScanBackgroundService>();
 
 builder.Services.Configure<CatalogueChatOptions>(builder.Configuration.GetSection(CatalogueChatOptions.SectionName));
@@ -111,8 +115,8 @@ builder.Services.AddSingleton<IOptions<CatalogueChatOptions>, LiveOptions<Catalo
 builder.Services.AddSingleton<OpenAiChatClientProvider>();
 builder.Services.AddSingleton<AnthropicChatClientProvider>();
 builder.Services.AddSingleton<IChatClientProvider, ConfiguredChatClientProvider>();
-builder.Services.AddSingleton<IMcpToolSource, McpToolSource>();
-builder.Services.AddSingleton<ICatalogueAgentFactory, CatalogueAgentFactory>();
+builder.Services.AddScoped<IMcpToolSource, McpToolSource>();
+builder.Services.AddScoped<ICatalogueAgentFactory, CatalogueAgentFactory>();
 builder.Services.AddScoped<CatalogueChatSession>();
 builder.Services.AddScoped<ChatConversation>();
 
@@ -120,13 +124,18 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddMudServices();
 
 builder.Services.AddMcpServer(o => o.ServerInfo = new() { Name = "Loom MCP", Version = "1.0.0" })
-    .WithHttpTransport()
+    .WithHttpTransport(o => o.ConfigureSessionOptions = UntrustedContent.DescribeAsync)
     .WithToolsFromAssembly()
-    .WithRequestFilters(f => f.AddCallToolFilter(UnknownArgumentGuard.Wrap));
+    .WithRequestFilters(f =>
+    {
+        f.AddCallToolFilter(UnknownArgumentGuard.Wrap);
+        f.AddCallToolFilter(AmbiguousRepoGuard.Wrap);
+    });
 
 var app = builder.Build();
 
-await app.Services.GetRequiredService<SqliteConnectionFactory>().InitialiseAsync(app.Lifetime.ApplicationStopping);
+var groups = app.Services.GetRequiredService<CatalogueGroups>();
+await groups.InitialiseAsync(app.Lifetime.ApplicationStopping);
 
 if (!app.Environment.IsDevelopment())
 {
@@ -139,10 +148,18 @@ app.UseLoomSecurity(authEnabled);
 app.UseAntiforgery();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-var mcp = app.MapMcp("/mcp");
+// /mcp serves whichever group is the default and /mcp/{group} each one by name, so an unknown name is simply not found.
+foreach (var path in groups.All.Where(g => g.Id != CatalogueGroups.DefaultId).Select(g => $"/mcp/{g.Id}").Prepend("/mcp"))
+{
+    var mcp = app.MapMcp(path);
+    if (authEnabled)
+    {
+        mcp.RequireAuthorization(SecurityExtensions.McpPolicy);
+    }
+}
+
 if (authEnabled)
 {
-    mcp.RequireAuthorization(SecurityExtensions.McpPolicy);
     app.MapLoomSecurityEndpoints();
 }
 

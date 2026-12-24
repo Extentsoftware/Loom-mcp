@@ -16,4 +16,5 @@ public sealed record RepoDetail(
     IReadOnlyList<RepoMetaFact>? Meta = null,
     IReadOnlyList<string>? Gaps = null,
     int? DbAccessOmitted = null,
-    string? Note = null);
+    string? Note = null,
+    IReadOnlyList<UnitLinkFact>? UnitLinks = null);

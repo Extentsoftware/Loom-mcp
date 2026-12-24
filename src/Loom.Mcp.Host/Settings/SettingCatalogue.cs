@@ -6,9 +6,7 @@ public static class SettingCatalogue
     public const string AdminEmail = "Setup:AdminEmail";
     public const string AuthEnabled = "Auth:Enabled";
     public const string AuthProvider = "Auth:Provider";
-    public const string RepoSource = "Catalogue:Source";
 
-    private static readonly string[] SourceChoices = ["Local", "AzureDevOps", "GitHub"];
     private static readonly string[] ProviderChoices = ["Oidc", "B2C"];
     private static readonly string[] ChatChoices = ["AzureOpenAI", "OpenAI", "OpenAICompatible", "Anthropic"];
 
@@ -36,16 +34,8 @@ public static class SettingCatalogue
         new("Oidc:ClientSecret", "Sign-in: OpenID Connect", "Client secret", "The registration's secret.", Secret: true, NeedsRestart: true),
         new("Oidc:Audience", "Sign-in: OpenID Connect", "API audience", "Optional. The audience that bearer tokens for /mcp must carry. Defaults to the client ID.", NeedsRestart: true),
 
-        new(RepoSource, "Repository source", "Source", "Where repositories are read from. Local scans folders on this machine.", SettingKind.Choice, Choices: SourceChoices),
-        new("Catalogue:LocalRoot", "Repository source", "Local root folder", "Local source only: the folder that holds the cloned repos."),
-        new("Catalogue:AzureDevOps:Organization", "Repository source", "Azure DevOps organisation", "The part after dev.azure.com/."),
-        new("Catalogue:AzureDevOps:Project", "Repository source", "Azure DevOps project", "Every repo in this project is scanned."),
-        new("Catalogue:AzureDevOps:Pat", "Repository source", "Azure DevOps PAT", "Code (read) is enough to scan; add Build and Environment (read) for the pipeline views. Blank uses the app's managed identity.", Secret: true),
-        new("Catalogue:GitHub:Owner", "Repository source", "GitHub organisation or user", "Every repo it owns that the token can read is scanned (archived repos are skipped)."),
-        new("Catalogue:GitHub:Token", "Repository source", "GitHub token", "A fine-grained token with read access to Contents and Metadata, or a classic token with repo scope.", Secret: true),
-        new("Catalogue:GitHub:ApiUrl", "Repository source", "GitHub API URL", "Only for GitHub Enterprise Server, for example https://github.example.com/api/v3. Blank means github.com."),
-        new("Catalogue:ServicePrefixes", "Repository source", "Platform name prefixes", "Optional. Prefixes your repos and services share, for example acme (separate several with semicolons). They help tell your services from third-party ones and group repos into systems. Re-scan after changing.", NeedsRestart: true),
-        new("Catalogue:ScanIntervalHours", "Repository source", "Scan every (hours)", "How often the catalogue refreshes on its own.", SettingKind.Number, NeedsRestart: true),
+        new("Catalogue:ServicePrefixes", "Server settings", "Platform name prefixes", "Optional. Prefixes your repos and services share, for example acme (separate several with semicolons). They help tell your services from third-party ones and group repos into systems. Re-scan after changing.", NeedsRestart: true),
+        new("Catalogue:ScanIntervalHours", "Server settings", "Scan every (hours)", "How often the catalogue refreshes on its own.", SettingKind.Number, NeedsRestart: true),
 
         new("Chat:Provider", "Chat model", "Provider", "Which service answers questions in the chat: Azure OpenAI, OpenAI, OpenAICompatible (Ollama, vLLM, LM Studio, OpenRouter or any server that speaks the OpenAI API) or Anthropic (Claude).", SettingKind.Choice, Choices: ChatChoices),
         new("Chat:Endpoint", "Chat model", "Endpoint", "Azure OpenAI: the resource endpoint, for example https://my-resource.openai.azure.com/. OpenAICompatible: the base URL, for example http://localhost:11434/v1. OpenAI and Anthropic: only to go through a gateway."),
@@ -54,6 +44,16 @@ public static class SettingCatalogue
         new("Chat:Api", "Chat model", "OpenAI API", "Responses or ChatCompletions. Blank means Responses for Azure OpenAI and OpenAI, and ChatCompletions for OpenAICompatible, which is all most servers offer."),
         new("Chat:MaxOutputTokens", "Chat model", "Longest reply (tokens)", "Anthropic only: the most tokens Claude may write in one reply. Default: 8192.", SettingKind.Number, Default: "8192"),
         new("Chat:McpUrl", "Chat model", "MCP URL", "The catalogue MCP endpoint the chat calls. Normally this host's own /mcp.", NeedsRestart: true),
+    ];
+
+    /// <summary>
+    /// Settings the page used to edit, for the one source there was before repository sources. A value saved then still
+    /// applies to sources declared in configuration, so the page names it and offers to remove it.
+    /// </summary>
+    public static IReadOnlyList<string> Retired { get; } =
+    [
+        "Catalogue:Source", "Catalogue:LocalRoot", "Catalogue:AzureDevOps:Pat", "Catalogue:AzureDevOps:Organization",
+        "Catalogue:AzureDevOps:Project", "Catalogue:GitHub:Token", "Catalogue:GitHub:ApiUrl", "Catalogue:GitHub:Owner",
     ];
 
     public static SettingDefinition? Find(string key) =>

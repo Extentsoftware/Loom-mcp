@@ -1,0 +1,379 @@
+@using System.Text
+@using Microsoft.AspNetCore.Components.Forms
+@using Loom.Mcp.Host.Settings
+@inject SourceProfileService Profile
+@inject SettingsAccess Access
+@inject RepoBrowser Browser
+@inject Loom.Mcp.Host.Groups.CatalogueGroups Catalogues
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" GutterBottom="true">Repository sources</MudText>
+    <MudText Class="muted mb-3">Where repositories can come from: an account, a set of projects or a folder, each with its own token. Groups pick from these.</MudText>
+    <Messages Errors="_sourceErrors" Notes="_sourceNotes" />
+
+    @if (_source is null)
+    {
+        @if (_sources.Count > 0)
+        {
+            <MudSimpleTable Dense="true" Class="mb-3">
+                <thead><tr><th>Name</th><th>Where</th><th>Token</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var item in _sources)
+                {
+                    <tr>
+                        <td><b>@item.Name</b></td>
+                        <td style="overflow-wrap:anywhere">@item.Type: @Where(item)</td>
+                        <td>@(item.Type == "Local" ? "" : item.HasToken ? "Saved" : "None")</td>
+                        <td style="text-align:right;white-space:nowrap">
+                            <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => TestSourceAsync(item.Name)" Disabled="@(_testing is not null)">@(_testing == item.Name ? "Testing..." : "Test")</MudButton>
+                            @if (!item.Editable)
+                            {
+                                <span class="muted">Set in configuration</span>
+                            }
+                            else
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => EditSource(item.Name)">Edit</MudButton>
+                                <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => RemoveSourceAsync(item.Name)">Remove</MudButton>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </MudSimpleTable>
+        }
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddSource">Add source</MudButton>
+    }
+    else
+    {
+        <MudStack Row="true" Spacing="2" Class="mb-2">
+            <MudTextField @bind-Value="_source.Name" Label="Name (letters and digits)" ReadOnly="@(!_newSource)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudSelect T="string" @bind-Value="_source.Type" Label="Provider" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("GitHub")">GitHub</MudSelectItem>
+                <MudSelectItem T="string" Value="@("AzureDevOps")">AzureDevOps</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Local")">Local</MudSelectItem>
+            </MudSelect>
+        </MudStack>
+        @if (_source.Type == "GitHub")
+        {
+            <MudTextField @bind-Value="_source.Owner" Label="Organisation or user" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+            <MudTextField @bind-Value="_source.ApiUrl" Label="API address (GitHub Enterprise only)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        }
+        else if (_source.Type == "AzureDevOps")
+        {
+            <MudTextField @bind-Value="_source.Organization" Label="Organisation (the part after dev.azure.com/)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+            <MudTextField @bind-Value="_source.Projects" Label="Projects, one per line" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        }
+        else
+        {
+            <MudTextField @bind-Value="_source.Root" Label="Folder that holds the clones" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        }
+
+        @if (_source.Type != "Local")
+        {
+            <MudTextField @bind-Value="_source.NewToken" InputType="InputType.Password" Label="Personal access token (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="off"
+                          Placeholder="@(_source.HasToken ? "Saved. Leave blank to keep it." : _source.Type == "GitHub" ? "Blank reads public repositories only" : "Blank uses the app's managed identity")" />
+            @if (_source.HasToken)
+            {
+                <MudCheckBox T="bool" @bind-Value="_source.ClearToken" Label="Remove the saved token" Dense="true" />
+            }
+        }
+
+        <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd">
+            <MudButton Variant="Variant.Text" OnClick="() => _source = null">Cancel</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSourceAsync">Save source</MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" GutterBottom="true">Repository groups</MudText>
+    <MudText Class="muted mb-3">Each group has its own catalogue, scan and MCP address, and takes all or some repositories from one or more sources. Nothing links across groups.</MudText>
+    <Messages Errors="_groupErrors" Notes="_groupNotes" />
+
+    @if (_group is null)
+    {
+        @if (_choices.Count > 1)
+        {
+            <MudSelect T="string" Value="_default" ValueChanged="SetDefaultAsync" Label="Default group (at /mcp, and opened first)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Style="max-width:420px">
+                @foreach (var choice in _choices)
+                {
+                    <MudSelectItem T="string" Value="@choice.Id">@choice.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+
+        @if (_groups.Count > 0)
+        {
+            <MudSimpleTable Dense="true" Class="mb-3">
+                <thead><tr><th>Group</th><th>Takes</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var item in _groups)
+                {
+                    <tr>
+                        <td>
+                            <b>@(item.DisplayName.Length > 0 ? item.DisplayName : item.Id)</b>
+                            <div class="muted">/mcp/@item.Id@(item.Untrusted ? ", untrusted" : "")</div>
+                        </td>
+                        <td>
+                            @foreach (var entry in item.Entries)
+                            {
+                                <div>@entry.Source: @(entry.All ? "all" : string.Join(", ", entry.Repositories))</div>
+                            }
+                        </td>
+                        <td style="text-align:right;white-space:nowrap">
+                            @if (item.Editable)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => EditGroup(item.Id)">Edit</MudButton>
+                            }
+                            else
+                            {
+                                <span class="muted">Set in configuration</span>
+                            }
+                            @if (item.Removable)
+                            {
+                                @if (_removing == item.Id)
+                                {
+                                    <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" OnClick="() => RemoveGroupAsync(item.Id)">Remove @item.Id</MudButton>
+                                    <MudButton Size="Size.Small" OnClick="() => _removing = null">Keep</MudButton>
+                                }
+                                else
+                                {
+                                    <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => _removing = item.Id">Remove</MudButton>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </MudSimpleTable>
+        }
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddGroup" Disabled="@(_sources.Count == 0)">Add group</MudButton>
+        @if (_sources.Count == 0)
+        {
+            <MudText Class="muted mt-2">Add a source first.</MudText>
+        }
+    }
+    else
+    {
+        <MudStack Row="true" Spacing="2" Class="mb-2">
+            <MudTextField @bind-Value="_group.Id" Label="Id (letters and digits)" ReadOnly="@(!_newGroup)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_group.DisplayName" Label="Display name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudStack>
+        <MudTextField @bind-Value="_group.ServicePrefixes" Label="Service prefixes (blank uses the server's)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+        <MudSwitch T="bool" @bind-Value="_group.Untrusted" Color="Color.Primary" Label="Untrusted: other people's code. No README briefs, and MCP clients are warned." />
+        <MudSwitch T="bool" @bind-Value="_group.UseLocalBranches" Color="Color.Primary" Label="Use local branches: when a clone on disk is on another branch, scan it instead of the hosted repo." />
+        <MudText Class="muted mb-2">A repo that is both cloned and hosted is listed once. Unless this is on and the clone is on another branch, the hosted default branch is scanned.</MudText>
+
+        @foreach (var entry in _group.Entries)
+        {
+            <MudPaper @key="entry" Outlined="true" Class="pa-3 my-2">
+                <MudStack Row="true" Spacing="2">
+                    <MudSelect T="string" @bind-Value="entry.Source" @bind-Value:after="() => entry.Repositories.Clear()" Label="Source" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var item in _sources)
+                        {
+                            <MudSelectItem T="string" Value="@item.Name">@item.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" title="Take this source out of the group" OnClick="() => _group.Entries.Remove(entry)" />
+                </MudStack>
+                @if (entry.Source.Length > 0)
+                {
+                    <RepoPicker @key="entry.Source" Entry="entry" Source="@entry.Source" />
+                }
+            </MudPaper>
+        }
+
+        <MudStack Row="true" Spacing="2" Class="mt-2">
+            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _group.Entries.Add(new GroupEntryForm())">Add from source</MudButton>
+            <MudSpacer />
+            <MudButton Variant="Variant.Text" OnClick="() => _group = null">Cancel</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveGroupAsync">Save group</MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" GutterBottom="true">Import and export</MudText>
+    <MudText Class="muted mb-3">The sources and groups as JSON. Tokens are never included. Importing adds or replaces what the JSON names and leaves the rest.</MudText>
+    <Messages Errors="_transferErrors" Notes="_transferNotes" />
+
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="ExportAsync">Export</MudButton>
+        @if (_exported)
+        {
+            <a download="source-profile.json" href="@($"data:application/json;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(_json))}")">Download source-profile.json</a>
+        }
+        <MudSpacer />
+        <span>Load a file:</span>
+        <InputFile OnChange="LoadAsync" accept=".json,application/json" />
+    </MudStack>
+    <MudTextField @bind-Value="_json" @bind-Value:after="() => _exported = false" Label="Source profile JSON" Lines="6" MaxLines="18" Sizing="InputSizing.Auto" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mono" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ImportAsync" Disabled="@string.IsNullOrWhiteSpace(_json)">Import</MudButton>
+</MudPaper>
+
+@code {
+    private IReadOnlyList<ConnectionForm> _sources = [];
+    private IReadOnlyList<GroupForm> _groups = [];
+    private IReadOnlyList<(string Id, string Name)> _choices = [];
+    private string _default = string.Empty;
+    private IReadOnlyList<string> _sourceErrors = [];
+    private IReadOnlyList<string> _sourceNotes = [];
+    private IReadOnlyList<string> _groupErrors = [];
+    private IReadOnlyList<string> _groupNotes = [];
+    private IReadOnlyList<string> _transferErrors = [];
+    private IReadOnlyList<string> _transferNotes = [];
+    private ConnectionForm? _source;
+    private GroupForm? _group;
+    private string _json = string.Empty;
+    private string? _removing;
+    private string? _testing;
+    private bool _newSource;
+    private bool _newGroup;
+    private bool _exported;
+
+    /// <summary>Raised after a change, so the page shows the restart notice and history.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        _sources = Profile.Sources();
+        _groups = Profile.RepositoryGroups();
+
+        // Saved groups, including any still waiting for a restart, plus the top-level one when it is running.
+        var choices = _groups.Select(g => (g.Id, Name: g.DisplayName.Length > 0 ? g.DisplayName : g.Id)).ToList();
+        if (Catalogues.Find(Loom.Mcp.Host.Groups.CatalogueGroups.DefaultId) is { } top)
+        {
+            choices.Insert(0, (top.Id, top.DisplayName));
+        }
+
+        _choices = choices;
+        _default = choices.FirstOrDefault(c => c.Id.Equals(Profile.DefaultGroup, StringComparison.OrdinalIgnoreCase)).Id ?? Catalogues.Default.Id;
+    }
+
+    private static string Where(ConnectionForm source) => source.Type switch
+    {
+        "GitHub" => source.Owner,
+        "AzureDevOps" => $"{source.Organization} ({source.Projects.Replace("\n", ", ", StringComparison.Ordinal)})".Trim(),
+        _ => source.Root,
+    };
+
+    private void AddSource()
+    {
+        _sourceErrors = _sourceNotes = [];
+        _newSource = true;
+        _source = new ConnectionForm();
+    }
+
+    // Fresh copies, so Cancel leaves the list as it was.
+    private void EditSource(string name)
+    {
+        _sourceErrors = _sourceNotes = [];
+        _newSource = false;
+        _source = Profile.Sources().FirstOrDefault(s => s.Name == name);
+    }
+
+    private void AddGroup()
+    {
+        _groupErrors = _groupNotes = [];
+        _newGroup = true;
+        _group = new GroupForm { Entries = [new GroupEntryForm()] };
+    }
+
+    private void EditGroup(string id)
+    {
+        _groupErrors = _groupNotes = [];
+        _newGroup = false;
+        _group = Profile.RepositoryGroups().FirstOrDefault(g => g.Id == id);
+    }
+
+    private async Task TestSourceAsync(string name)
+    {
+        _sourceErrors = _sourceNotes = [];
+        _testing = name;
+        var result = await Browser.CheckAsync(name, Access, CancellationToken.None);
+        (_sourceErrors, _sourceNotes) = result.Ok ? ((IReadOnlyList<string>)[], (IReadOnlyList<string>)[result.Message]) : ([result.Message], []);
+        _testing = null;
+    }
+
+    private async Task SetDefaultAsync(string id)
+    {
+        var result = await Profile.SetDefaultGroupAsync(id, Access);
+        (_groupErrors, _groupNotes) = (result.Errors, result.Notes);
+        await AfterChangeAsync();
+    }
+
+    private async Task SaveSourceAsync()
+    {
+        var result = await Profile.SaveSourceAsync(_source!, _newSource, Access);
+        (_sourceErrors, _sourceNotes) = (result.Errors, result.Notes);
+        if (result.Saved)
+        {
+            _source = null;
+            await AfterChangeAsync();
+        }
+    }
+
+    private async Task RemoveSourceAsync(string name)
+    {
+        var result = await Profile.DeleteSourceAsync(name, Access);
+        (_sourceErrors, _sourceNotes) = (result.Errors, result.Notes);
+        await AfterChangeAsync();
+    }
+
+    private async Task SaveGroupAsync()
+    {
+        var result = await Profile.SaveGroupAsync(_group!, _newGroup, Access);
+        (_groupErrors, _groupNotes) = (result.Errors, result.Notes);
+        if (result.Saved)
+        {
+            _group = null;
+            await AfterChangeAsync();
+        }
+    }
+
+    private async Task RemoveGroupAsync(string id)
+    {
+        var result = await Profile.DeleteGroupAsync(id, Access);
+        (_groupErrors, _groupNotes) = (result.Errors, result.Notes);
+        _removing = null;
+        await AfterChangeAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        _transferErrors = _transferNotes = [];
+        _json = await Profile.ExportAsync(Access) ?? string.Empty;
+        _exported = _json.Length > 0;
+    }
+
+    private async Task LoadAsync(InputFileChangeEventArgs e)
+    {
+        _transferErrors = _transferNotes = [];
+        _exported = false;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 256 * 1024));
+            _json = await reader.ReadToEndAsync();
+        }
+        catch (IOException ex)
+        {
+            _transferErrors = [ex.Message];
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        var result = await Profile.ImportAsync(_json, Access);
+        (_transferErrors, _transferNotes) = (result.Errors, result.Notes);
+        await AfterChangeAsync();
+    }
+
+    private async Task AfterChangeAsync()
+    {
+        Reload();
+        await Changed.InvokeAsync();
+    }
+}

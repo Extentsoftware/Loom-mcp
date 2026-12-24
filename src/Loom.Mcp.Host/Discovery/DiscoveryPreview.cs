@@ -27,7 +27,14 @@ public sealed class DiscoveryPreview(DiscoveryPlugins plugins, IRepoSource sourc
         try
         {
             var repos = await source.ListAsync(cancellationToken);
-            var handle = repos.FirstOrDefault(r => string.Equals(r.Name, repoName.Trim(), StringComparison.OrdinalIgnoreCase));
+            var keyed = repos.Zip(RepoKey.For(repos)).ToList();
+            var handle = keyed.FirstOrDefault(r => string.Equals(r.Second, repoName.Trim(), StringComparison.OrdinalIgnoreCase)).First;
+            var shared = keyed.Where(r => string.Equals(r.First.Name, repoName.Trim(), StringComparison.OrdinalIgnoreCase)).Select(r => r.Second).ToList();
+            if (handle is null && shared.Count > 1)
+            {
+                return new PreviewResult(false, $"More than one source has {repoName}. Use one of: {string.Join(", ", shared)}.", null);
+            }
+
             if (handle is null)
             {
                 var near = repos.Where(r => r.Name.Contains(repoName.Trim(), StringComparison.OrdinalIgnoreCase)).Take(5).Select(r => r.Name).ToList();

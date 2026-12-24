@@ -125,7 +125,7 @@ public class ExtractorOptionTests
             .Select(t => (IDiscoveryPlugin)Activator.CreateInstance(t)!)
             .ToList();
 
-        plugins.Should().HaveCount(12);
+        plugins.Should().HaveCount(13);
         plugins.Select(p => p.Info.Id).Should().OnlyHaveUniqueItems().And.OnlyContain(id => System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z]+(-[a-z]+)*$"));
         plugins.Should().OnlyContain(p => p.Info.Name.Length > 0 && p.Info.Description.Length > 0);
         plugins.SelectMany(p => p.Info.Options).Select(o => o.Key).Should().OnlyContain(k => System.Text.RegularExpressions.Regex.IsMatch(k, "^[A-Za-z]+$") && k != "Enabled");

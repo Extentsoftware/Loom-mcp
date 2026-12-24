@@ -13,7 +13,8 @@ internal static class RepoSummaryRowMappings
         RowReader.OptionalText(row, nameof(RepoSummaryRow.HostingKinds)),
         RowReader.Number(row, nameof(RepoSummaryRow.Endpoints)),
         RowReader.Number(row, nameof(RepoSummaryRow.DatabaseObjects)),
-        RowReader.Number(row, nameof(RepoSummaryRow.BusLinks)));
+        RowReader.Number(row, nameof(RepoSummaryRow.BusLinks)),
+        RowReader.OptionalText(row, nameof(RepoSummaryRow.Source)));
 
     public static RepoSummary ToSummary(this RepoSummaryRow row) => new(
         row.Name,
@@ -23,5 +24,8 @@ internal static class RepoSummaryRowMappings
         string.IsNullOrEmpty(row.HostingKinds) ? [] : row.HostingKinds.Split(','),
         checked((int)row.Endpoints),
         checked((int)row.DatabaseObjects),
-        checked((int)row.BusLinks));
+        checked((int)row.BusLinks))
+    {
+        Source = row.Source,
+    };
 }

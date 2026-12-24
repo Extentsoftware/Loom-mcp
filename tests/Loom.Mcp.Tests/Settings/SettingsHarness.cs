@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Loom.Mcp.Core.Sources;
 using Loom.Mcp.Host.Security;
 using Loom.Mcp.Host.Settings;
 using Loom.Mcp.Tests.Support;
@@ -25,7 +24,7 @@ public sealed class SettingsHarness : IDisposable
         Setup = new StaticOptionsMonitor<SetupOptions>(new SetupOptions { AdminEmail = adminEmail });
         Token = new SetupToken(Auth, Setup);
         Lifetime = new FakeLifetime();
-        Service = new SettingsService(Configuration, Database, Protector, Source, new SettingDefinitions(extra ?? []), new FakeSource(), Lifetime);
+        Service = new SettingsService(Configuration, Database, Protector, Source, new SettingDefinitions(extra ?? []), Lifetime);
     }
 
     public SettingsDatabase Database { get; }
@@ -67,12 +66,6 @@ public sealed class SettingsHarness : IDisposable
     private sealed class FakeAuthentication(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
-    }
-
-    private sealed class FakeSource : IRepoSource
-    {
-        public Task<IReadOnlyList<RepoHandle>> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<RepoHandle>>([new RepoHandle("a", null, null, _ => throw new NotSupportedException()), new RepoHandle("b", null, null, _ => throw new NotSupportedException())]);
     }
 
     public sealed class FakeLifetime : IHostApplicationLifetime

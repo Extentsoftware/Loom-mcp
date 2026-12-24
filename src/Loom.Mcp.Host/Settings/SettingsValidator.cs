@@ -74,18 +74,6 @@ public static class SettingsValidator
             }
         }
 
-        switch (get(SettingCatalogue.RepoSource)?.Trim().ToUpperInvariant())
-        {
-            case "GITHUB":
-                Need("Catalogue:GitHub:Owner", "for the GitHub source");
-                Need("Catalogue:GitHub:Token", "for the GitHub source");
-                break;
-            case "AZUREDEVOPS":
-                Need("Catalogue:AzureDevOps:Organization", "for the Azure DevOps source");
-                Need("Catalogue:AzureDevOps:Project", "for the Azure DevOps source");
-                break;
-        }
-
         return errors;
     }
 

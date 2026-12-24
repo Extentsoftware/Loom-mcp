@@ -72,6 +72,11 @@ public static class MermaidDiagrams
             return owned.Count > 0 ? owned : [repoBox];
         }
 
+        if (parts.HasFlag(DiagramParts.Containers))
+        {
+            AddUnitLinks(graph, detail, units);
+        }
+
         if (parts.HasFlag(DiagramParts.ServiceBus))
         {
             AddBus(graph, detail, dependencies, Owners);
@@ -105,6 +110,17 @@ public static class MermaidDiagrams
 
         AddDataStores(graph, detail, units, repoBox, parts);
         return graph.ToString();
+    }
+
+    // A unit filtered out of the list still appears when the chosen one talks to it.
+    private static void AddUnitLinks(MermaidGraph graph, RepoDetail detail, List<(DeploymentUnitFact Unit, string Id)> units)
+    {
+        string Box(string name) => units.FirstOrDefault(u => u.Unit.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Id ?? graph.Node(name);
+
+        foreach (var link in detail.UnitLinks ?? [])
+        {
+            graph.Edge(Box(link.From), Box(link.To), Join(link.Protocol, link.Detail), dotted: link.Protocol == "depends on");
+        }
     }
 
     private static void AddBus(MermaidGraph graph, RepoDetail detail, DependencyView dependencies, Func<string, List<string>> owners)

@@ -26,12 +26,14 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         var repos = new ConcurrentBag<RepoFacts>();
         var failures = new ConcurrentBag<ScanFailure>();
 
+        var keys = RepoKey.For(handles);
+
         await Parallel.ForEachAsync(
-            handles,
+            handles.Zip(keys),
             new ParallelOptions { MaxDegreeOfParallelism = Parallelism, CancellationToken = cancellationToken },
-            async (handle, ct) =>
+            async (item, ct) =>
             {
-                if (!await ScanOneAsync(handle, extractorsToRun, repos, failures, ct))
+                if (!await ScanOneAsync(item.First, item.Second, extractorsToRun, repos, failures, ct))
                 {
                     Interlocked.Increment(ref failed);
                 }
@@ -47,19 +49,21 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         return new ScanResult(ordered, [.. failures.OrderBy(f => f.Repo, StringComparer.OrdinalIgnoreCase)]);
     }
 
-    private static async Task<bool> ScanOneAsync(RepoHandle handle, IReadOnlyList<IFactExtractor> extractors, ConcurrentBag<RepoFacts> repos, ConcurrentBag<ScanFailure> failures, CancellationToken cancellationToken)
+    private static async Task<bool> ScanOneAsync(RepoHandle handle, string key, IReadOnlyList<IFactExtractor> extractors, ConcurrentBag<RepoFacts> repos, ConcurrentBag<ScanFailure> failures, CancellationToken cancellationToken)
     {
         try
         {
             var files = await handle.Open(cancellationToken);
             try
             {
-                var facts = new RepoFacts { Name = handle.Name, Url = handle.Url, Branch = handle.Branch };
+                var facts = new RepoFacts { Name = handle.Name, Url = handle.Url, Branch = handle.Branch, SourceId = handle.SourceId };
                 foreach (var extractor in extractors)
                 {
                     extractor.Extract(files, facts);
                 }
 
+                // Extractors read the repo's own name; only then does it take its catalogue name.
+                facts.Name = key;
                 repos.Add(facts);
                 return true;
             }
@@ -70,7 +74,7 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            failures.Add(new ScanFailure(handle.Name, ex.Message));
+            failures.Add(new ScanFailure(key, ex.Message, handle.SourceId));
             return false;
         }
     }

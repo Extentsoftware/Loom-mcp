@@ -3,7 +3,12 @@ namespace Loom.Mcp.Core.Model;
 /// <summary>Everything the scanner learned about one repo in one run.</summary>
 public sealed class RepoFacts
 {
-    public required string Name { get; init; }
+    /// <summary>The repo's own name while it is being read; afterwards the name it is catalogued under (see <c>RepoKey</c>).</summary>
+    public required string Name { get; set; }
+
+    public string? SourceId { get; init; }
+
+    public string ShortName => Sources.RepoKey.ShortName(Name);
 
     public string? Url { get; init; }
 
@@ -16,6 +21,8 @@ public sealed class RepoFacts
     public List<HostingFact> Hosting { get; } = [];
 
     public List<DeploymentUnitFact> Units { get; } = [];
+
+    public List<UnitLinkFact> UnitLinks { get; } = [];
 
     public List<EndpointFact> Endpoints { get; } = [];
 

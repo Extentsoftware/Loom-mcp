@@ -34,5 +34,8 @@ public interface ICatalogueReader
 
     Task<IReadOnlyList<RepoGaps>> GetGapsAsync(CancellationToken cancellationToken);
 
+    /// <summary>Catalogue name and own name of every repo. They differ only where two sources share a name.</summary>
+    Task<IReadOnlyList<RepoIdentity>> GetRepoIdentitiesAsync(CancellationToken cancellationToken);
+
     Task<ScanStatus> GetScanStatusAsync(CancellationToken cancellationToken);
 }

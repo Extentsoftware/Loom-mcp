@@ -107,12 +107,17 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
             if (UrlKeyRegex().IsMatch(LastSegment(path))
                 && value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                 && !DataStoreExtractor.IsDataStoreUrl(value)
-                && !DataStoreExtractor.IsNonSqlSection(path))
+                && !DataStoreExtractor.IsNonSqlSection(path)
+                && !IsListenAddress(path, value))
             {
                 facts.ServiceLinks.Add(new ServiceLinkFact(path, value, null, file));
             }
         }
     }
+
+    // Kestrel settings and wildcard hosts say where this service listens, not what it calls.
+    private static bool IsListenAddress(string path, string value) =>
+        path.StartsWith("Kestrel:", StringComparison.OrdinalIgnoreCase) || ListenHostRegex().IsMatch(value);
 
     private static void AddDatabases(List<(string Path, string Value)> leaves, string file, RepoFacts facts)
     {
@@ -172,6 +177,11 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
     private static bool IsTopic(string path)
     {
         var segments = path.Split(':');
+        if (OtherBrokerRegex().IsMatch(path))
+        {
+            return false;
+        }
+
         var last = segments[^1];
         if (TopicKeyRegex().IsMatch(last))
         {
@@ -196,6 +206,13 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
 
     [GeneratedRegex(@"Topic(Name)?$", RegexOptions.IgnoreCase)]
     private static partial Regex TopicKeyRegex();
+
+    [GeneratedRegex(@"^https?://(\+|\*|0\.0\.0\.0|\[::\])([:/]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ListenHostRegex();
+
+    // Other message brokers also call their channels topics.
+    [GeneratedRegex(@"ntfy|mqtt|mosquitto|kafka|pubsub|rabbit", RegexOptions.IgnoreCase)]
+    private static partial Regex OtherBrokerRegex();
 
     [GeneratedRegex(@"Subscription(Name)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SubscriptionKeyRegex();

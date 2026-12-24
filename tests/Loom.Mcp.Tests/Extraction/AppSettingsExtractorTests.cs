@@ -47,7 +47,7 @@ public class AppSettingsExtractorTests
     {
         var facts = Run(new Dictionary<string, string>
         {
-            ["Api/appsettings.json"] = $$"""{ "LocationSearchConfiguration": { "ElasticSearchUrl": "{{url}}" } }""",
+            ["Api/appsettings.json"] = $$"""{ "ProductSearchConfiguration": { "ElasticSearchUrl": "{{url}}" } }""",
         });
 
         facts.ServiceLinks.Should().BeEmpty();

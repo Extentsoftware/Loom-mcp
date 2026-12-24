@@ -6,6 +6,7 @@ using Loom.Mcp.Host.Persistence;
 namespace Loom.Mcp.Host.Scanning;
 
 /// <summary>Scans the configured source and replaces the stored catalogue. One scan runs at a time; progress goes to the <see cref="ScanMonitor"/>.</summary>
+#pragma warning disable CA1001 // Not disposable on purpose: scoped services hand this instance out, and the container would dispose it with each scope.
 public sealed partial class CatalogueScanService(
     RepoScanner scanner,
     IRepoSource source,
@@ -15,8 +16,11 @@ public sealed partial class CatalogueScanService(
     DiscoveryPlugins plugins,
     DiscoveryStamp stamp,
     IHostApplicationLifetime lifetime,
-    ILogger<CatalogueScanService> logger) : IDisposable
+    ILogger<CatalogueScanService> logger,
+    bool summariseReadmes = true)
+#pragma warning restore CA1001
 {
+    // Lives as long as the host, and its semaphore holds no handle to release.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _startLock = new();
     private CancellationTokenSource? _runCts;
@@ -60,9 +64,13 @@ public sealed partial class CatalogueScanService(
                 monitor.Phase("Saving catalogue");
                 await writer.SaveAsync(result, started, DateTimeOffset.UtcNow, cts.Token);
                 stamp.Record(fingerprint);
-                monitor.Phase("Summarising READMEs");
-                await readmeBriefs.RefreshAsync(result.Repos.Select(r => (r.Name, r.ReadmeText)), cts.Token,
-                    (done, total) => monitor.Step("Summarising READMEs", "READMEs", total, done));
+                if (summariseReadmes)
+                {
+                    monitor.Phase("Summarising READMEs");
+                    await readmeBriefs.RefreshAsync(result.Repos.Select(r => (r.Name, r.ReadmeText)), cts.Token,
+                        (done, total) => monitor.Step("Summarising READMEs", "READMEs", total, done));
+                }
+
                 monitor.Complete(result);
                 LogScanFinished(result.Repos.Count, result.Failures.Count);
                 return result;
@@ -87,8 +95,6 @@ public sealed partial class CatalogueScanService(
             _gate.Release();
         }
     }
-
-    public void Dispose() => _gate.Dispose();
 
     private async Task RunManualAsync()
     {

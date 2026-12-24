@@ -21,17 +21,19 @@ public class ConfiguredRepoSourceTests
             var live = new LiveOptions<CatalogueOptions>(new StaticOptionsMonitor<CatalogueOptions>(current));
             var services = new ServiceCollection()
                 .AddSingleton<IOptions<CatalogueOptions>>(live)
-                .AddTransient<LocalFolderRepoSource>()
-                .AddHttpClient<GitHubRepoSource>().Services
-                .AddHttpClient<AzureDevOpsRepoSource>().Services
+                .AddHttpClient()
                 .BuildServiceProvider();
-            var source = new ConfiguredRepoSource(live, services);
+            var source = new ConfiguredRepoSource(live,
+            [
+                new LocalFolderRepoSourceFactory(),
+                new GitHubRepoSourceFactory(services.GetRequiredService<IHttpClientFactory>()),
+            ]);
 
             (await source.ListAsync(TestContext.Current.CancellationToken)).Should().ContainSingle().Which.Name.Should().Be("repo-a");
 
             current.Source = "GitHub";
             var act = () => source.ListAsync(TestContext.Current.CancellationToken);
-            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("GitHub");
+            (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Owner");
         }
         finally
         {

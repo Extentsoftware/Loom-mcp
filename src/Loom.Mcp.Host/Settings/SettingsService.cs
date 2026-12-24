@@ -1,4 +1,3 @@
-using Loom.Mcp.Core.Sources;
 using Microsoft.Extensions.Configuration;
 
 namespace Loom.Mcp.Host.Settings;
@@ -10,12 +9,14 @@ public sealed class SettingsService(
     SettingsProtector protector,
     SettingsConfigurationSource source,
     SettingDefinitions definitions,
-    IRepoSource repoSource,
     IHostApplicationLifetime lifetime)
 {
     private volatile bool _restartPending;
 
     public bool RestartPending => _restartPending;
+
+    /// <summary>Notes that something saved elsewhere on the page waits for a restart.</summary>
+    public void RequireRestart() => _restartPending = true;
 
     public IReadOnlyList<SettingView> Describe()
     {
@@ -82,22 +83,25 @@ public sealed class SettingsService(
         return new SaveResult(true, [], notes, restart);
     }
 
-    public async Task<string> TestSourceAsync(SettingsAccess access, CancellationToken cancellationToken)
+    /// <summary>The keys of retired settings that still have a saved value.</summary>
+    public IReadOnlyList<string> RetiredSaved() =>
+        [.. database.ReadAll().Select(s => s.Key).Where(k => SettingCatalogue.Retired.Contains(k, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)];
+
+    public async Task<bool> RemoveRetiredAsync(SettingsAccess access)
     {
         if (await access.EvaluateAsync() != AccessState.Granted)
         {
-            return "You are not allowed to do that.";
+            return false;
         }
 
-        try
+        foreach (var key in RetiredSaved())
         {
-            var repos = await repoSource.ListAsync(cancellationToken);
-            return $"Connected: {repos.Count} repositories found.";
+            database.Delete(key);
+            database.Audit(access.Actor, key, "cleared");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return $"Could not read the repositories: {ex.Message}";
-        }
+
+        source.Provider.Refresh();
+        return true;
     }
 
     public async Task<bool> RestartAsync(SettingsAccess access)

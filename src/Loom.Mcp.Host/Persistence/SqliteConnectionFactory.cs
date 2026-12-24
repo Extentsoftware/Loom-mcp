@@ -14,6 +14,9 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
         Cache = SqliteCacheMode.Shared,
     }.ToString();
 
+    // Columns a database made by an earlier version does not have yet.
+    private static readonly string[] AddedRepoColumns = ["ReadmeText", "SourceId", "ShortName"];
+
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(_connectionString);
@@ -33,9 +36,9 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
         await using var connection = await OpenAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(CatalogueSchema.CreateAll, cancellationToken: cancellationToken));
         var columns = await connection.QueryAsync<string>(new CommandDefinition("SELECT name FROM pragma_table_info('Repos')", cancellationToken: cancellationToken));
-        if (!columns.Contains("ReadmeText", StringComparer.OrdinalIgnoreCase))
+        foreach (var column in AddedRepoColumns.Where(c => !columns.Contains(c, StringComparer.OrdinalIgnoreCase)))
         {
-            await connection.ExecuteAsync(new CommandDefinition("ALTER TABLE Repos ADD COLUMN ReadmeText TEXT NULL", cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(new CommandDefinition($"ALTER TABLE Repos ADD COLUMN {column} TEXT NULL", cancellationToken: cancellationToken));
         }
     }
 }
