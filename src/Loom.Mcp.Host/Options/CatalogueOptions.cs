@@ -15,6 +15,12 @@ public sealed class CatalogueOptions
 
     public string DatabasePath { get; set; } = "catalogue.db";
 
+    /// <summary>
+    /// For a repo that is both hosted and cloned on disk: when the clone is on a branch other than the default, read the clone
+    /// instead. Off, the hosted default branch is read. A group has its own switch.
+    /// </summary>
+    public bool UseLocalBranches { get; set; }
+
     public bool RunOnStartup { get; set; } = true;
 
     public int ScanIntervalHours { get; set; } = 24;
@@ -31,4 +37,24 @@ public sealed class CatalogueOptions
 
     /// <summary>Named secrets a source can ask for with <see cref="SourceOptions.Credential"/>.</summary>
     public Dictionary<string, CredentialOptions> Credentials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Named accounts and folders that a source can draw on with <see cref="SourceOptions.Connection"/>.</summary>
+    public Dictionary<string, ConnectionOptions> Connections { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The group served at <c>/mcp</c> and opened first. Blank, or an unknown id, means the first one.</summary>
+    public string DefaultGroup { get; set; } = string.Empty;
+
+    /// <summary>Repository groups, keyed by a short id of letters and digits.</summary>
+    public Dictionary<string, GroupOptions> Groups { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A copy of these settings for one group.</summary>
+    public CatalogueOptions With(Dictionary<string, SourceOptions> sources, string servicePrefixes, string databasePath, bool useLocalBranches = false)
+    {
+        var copy = (CatalogueOptions)MemberwiseClone();
+        copy.Sources = sources;
+        copy.ServicePrefixes = servicePrefixes;
+        copy.DatabasePath = databasePath;
+        copy.UseLocalBranches = useLocalBranches;
+        return copy;
+    }
 }

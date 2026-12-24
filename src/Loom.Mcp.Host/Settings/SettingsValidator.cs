@@ -47,7 +47,7 @@ public static class SettingsValidator
     }
 
     /// <summary>Rules on the settings as they will be after the save. <paramref name="get"/> reads the effective value of a key.</summary>
-    public static IReadOnlyList<string> CheckCombination(Func<string, string?> get, bool sourcesListed = false)
+    public static IReadOnlyList<string> CheckCombination(Func<string, string?> get)
     {
         var errors = new List<string>();
         bool Has(string key) => !string.IsNullOrWhiteSpace(get(key));
@@ -72,19 +72,6 @@ public static class SettingsValidator
             {
                 Need("AzureAdB2C:ClientId", "for B2C sign-in");
             }
-        }
-
-        // With Catalogue:Sources listed, the single-source settings are not what is scanned, so they are not required.
-        switch (sourcesListed ? null : get(SettingCatalogue.RepoSource)?.Trim().ToUpperInvariant())
-        {
-            case "GITHUB":
-                Need("Catalogue:GitHub:Owner", "for the GitHub source");
-                Need("Catalogue:GitHub:Token", "for the GitHub source");
-                break;
-            case "AZUREDEVOPS":
-                Need("Catalogue:AzureDevOps:Organization", "for the Azure DevOps source");
-                Need("Catalogue:AzureDevOps:Project", "for the Azure DevOps source");
-                break;
         }
 
         return errors;

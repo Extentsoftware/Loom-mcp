@@ -26,12 +26,75 @@ public sealed record SourceDefinition(string Id, SourceOptions Options, Catalogu
         // The id becomes part of a repo's name when two sources share one, and of a page address.
         var bad = catalogue.Sources.Keys.FirstOrDefault(id => id.Contains('@', StringComparison.Ordinal) || id.Contains('/', StringComparison.Ordinal));
         return bad is null
-            ? [.. catalogue.Sources.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase).Select(s => new SourceDefinition(s.Key, s.Value, catalogue))]
+            ? [.. catalogue.Sources.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase).SelectMany(s => Expand(s.Key, s.Value, catalogue))]
             : throw new InvalidOperationException($"Catalogue:Sources:{bad}: a source id may not contain @ or /.");
+    }
+
+    // A source that draws on a connection becomes the plain source the factories understand, one per Azure DevOps project.
+    private static IEnumerable<SourceDefinition> Expand(string id, SourceOptions entry, CatalogueOptions catalogue)
+    {
+        if (entry.Connection.Length == 0 || !catalogue.Connections.TryGetValue(entry.Connection, out var connection))
+        {
+            // A missing connection leaves the type blank, so listing the source says what is wrong.
+            yield return new SourceDefinition(id, entry, catalogue);
+            yield break;
+        }
+
+        var picks = entry.Repositories;
+        var azure = connection.Type.Equals("AzureDevOps", StringComparison.OrdinalIgnoreCase);
+        // Always set, even with no token, so that a connection never borrows the server's shared one.
+        var token = connection.Token.Length == 0 ? null : connection.Token;
+        var secret = azure ? new CredentialOptions { Pat = token } : new CredentialOptions { Token = token };
+        SourceOptions Plain() => new()
+        {
+            Type = connection.Type,
+            Connection = entry.Connection,
+            Organization = connection.Organization,
+            Root = connection.Root,
+            ApiUrl = connection.ApiUrl,
+            Secret = secret,
+        };
+
+        if (azure)
+        {
+            foreach (var project in connection.Projects)
+            {
+                var only = picks.Where(p => p.StartsWith(project + "/", StringComparison.OrdinalIgnoreCase)).Select(p => p[(project.Length + 1)..]).ToList();
+                if (picks.Count > 0 && only.Count == 0)
+                {
+                    continue;
+                }
+
+                var source = Plain();
+                source.Project = project;
+                source.Only = only;
+                yield return new SourceDefinition(connection.Projects.Count == 1 ? id : $"{id}-{project}", source, catalogue);
+            }
+
+            yield break;
+        }
+
+        var plain = Plain();
+        if (connection.Type.Equals("GitHub", StringComparison.OrdinalIgnoreCase))
+        {
+            plain.Owner = picks.Count > 0 ? string.Empty : connection.Owner;
+            plain.Repositories = [.. picks.Select(p => p.Contains('/', StringComparison.Ordinal) ? p : $"{connection.Owner}/{p}")];
+        }
+        else
+        {
+            plain.Only = picks;
+        }
+
+        yield return new SourceDefinition(id, plain, catalogue);
     }
 
     public CredentialOptions? Credential()
     {
+        if (Options.Secret is not null)
+        {
+            return Options.Secret;
+        }
+
         if (string.IsNullOrWhiteSpace(Options.Credential))
         {
             return null;

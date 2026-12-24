@@ -22,6 +22,8 @@ public sealed class RepoFacts
 
     public List<DeploymentUnitFact> Units { get; } = [];
 
+    public List<UnitLinkFact> UnitLinks { get; } = [];
+
     public List<EndpointFact> Endpoints { get; } = [];
 
     public List<DbAccessFact> DbAccess { get; } = [];

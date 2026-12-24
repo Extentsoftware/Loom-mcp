@@ -13,6 +13,7 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         DELETE FROM Repos WHERE 1 = 1;
         DELETE FROM Hosting WHERE 1 = 1;
         DELETE FROM DeploymentUnits WHERE 1 = 1;
+        DELETE FROM UnitLinks WHERE 1 = 1;
         DELETE FROM Endpoints WHERE 1 = 1;
         DELETE FROM DbAccess WHERE 1 = 1;
         DELETE FROM BusLinks WHERE 1 = 1;
@@ -52,6 +53,9 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         await Run(connection, transaction,
             "INSERT INTO DeploymentUnits (Repo, Name, Platform, Workload, Root, Evidence, ProjectRoots) VALUES (@Repo, @Name, @Platform, @Workload, @Root, @Evidence, @ProjectRoots)",
             result.Repos.SelectMany(r => r.Units.Select(u => new { Repo = r.Name, u.Name, u.Platform, u.Workload, u.Root, u.Evidence, ProjectRoots = u.JoinRoots() })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO UnitLinks (Repo, FromUnit, ToUnit, Protocol, Detail, SourceFile) VALUES (@Repo, @From, @To, @Protocol, @Detail, @SourceFile)",
+            result.Repos.SelectMany(r => r.UnitLinks.Select(l => new { Repo = r.Name, l.From, l.To, l.Protocol, l.Detail, l.SourceFile })), ct);
         await Run(connection, transaction,
             "INSERT INTO Endpoints (Repo, Visibility, Method, Route, SourceFile) VALUES (@Repo, @Visibility, @Method, @Route, @SourceFile)",
             result.Repos.SelectMany(r => r.Endpoints.Select(e => new { Repo = r.Name, e.Visibility, e.Method, e.Route, e.SourceFile })), ct);

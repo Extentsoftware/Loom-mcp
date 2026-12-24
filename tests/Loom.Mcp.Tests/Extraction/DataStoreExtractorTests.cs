@@ -9,11 +9,11 @@ public class DataStoreExtractorTests
 {
     private const string ElasticSettings = """
         {
-          "LocationElasticSearchConfiguration": {
+          "ProductElasticSearchConfiguration": {
             "ElasticInstanceNameFormat": "acme-{0}-elastic",
-            "ElasticSearchUrlFormat": "https://acme-{0}-elastic.es.francecentral.azure.elastic-cloud.com",
-            "LocationIndex": "location-index",
-            "PolygonIndex": "location-poly-index"
+            "ElasticSearchUrlFormat": "https://acme-{0}-elastic.es.region.azure.example.com",
+            "ProductIndex": "product-index",
+            "PolygonIndex": "product-category-index"
           }
         }
         """;
@@ -30,7 +30,7 @@ public class DataStoreExtractorTests
 
     private static RepoFacts Run(Dictionary<string, string> files)
     {
-        var facts = new RepoFacts { Name = "location-api" };
+        var facts = new RepoFacts { Name = "product-api" };
         new DataStoreExtractor().Extract(new FakeRepoFiles(files), facts);
         return facts;
     }
@@ -42,17 +42,17 @@ public class DataStoreExtractorTests
 
         facts.DbAccess.Should().Contain(d => d.ObjectType == "elasticsearch" && d.ObjectName == "acme-{0}-elastic");
         facts.DbAccess.Where(d => d.ObjectType == "elasticsearch").Select(d => d.ObjectName).Should().Equal("acme-{0}-elastic");
-        facts.DbAccess.Where(d => d.ObjectType == "index").Select(d => d.ObjectName).Should().BeEquivalentTo("location-index", "location-poly-index");
+        facts.DbAccess.Where(d => d.ObjectType == "index").Select(d => d.ObjectName).Should().BeEquivalentTo("product-index", "product-category-index");
     }
 
     [Fact]
     public void Reads_index_literals_from_code_that_uses_an_elastic_client()
     {
-        var code = "var r = await _client.SearchAsync<Loc>(s => s.Index(\"location-index-v2\"));\nIElasticClient _client;";
+        var code = "var r = await _client.SearchAsync<Loc>(s => s.Index(\"product-index-v2\"));\nIElasticClient _client;";
 
         var facts = Run(new Dictionary<string, string> { ["Svc/Search.cs"] = code });
 
-        facts.DbAccess.Should().ContainSingle(d => d.ObjectType == "index" && d.ObjectName == "location-index-v2");
+        facts.DbAccess.Should().ContainSingle(d => d.ObjectType == "index" && d.ObjectName == "product-index-v2");
     }
 
     [Fact]

@@ -5,4 +5,8 @@
     <AssemblyName>Loom.Mcp.Core</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
 </Project>

@@ -7,7 +7,7 @@ namespace Loom.Mcp.Tests.Settings;
 
 public class SettingsServiceTests
 {
-    private const string Token = "Catalogue:GitHub:Token";
+    private const string Token = "Chat:ApiKey";
 
     private static async Task<SettingsAccess> UnlockedAsync(SettingsHarness h)
     {
@@ -62,14 +62,14 @@ public class SettingsServiceTests
     [Fact]
     public async Task A_blank_plain_setting_goes_back_to_the_default()
     {
-        using var h = new SettingsHarness(new() { ["Catalogue:LocalRoot"] = @"C:\default" });
+        using var h = new SettingsHarness(new() { ["Chat:Deployment"] = @"C:\default" });
         var access = await UnlockedAsync(h);
-        await h.Service.SaveAsync([new SettingEdit("Catalogue:LocalRoot", @"D:\repos")], access);
-        h.Configuration["Catalogue:LocalRoot"].Should().Be(@"D:\repos");
+        await h.Service.SaveAsync([new SettingEdit("Chat:Deployment", @"D:\repos")], access);
+        h.Configuration["Chat:Deployment"].Should().Be(@"D:\repos");
 
-        await h.Service.SaveAsync([new SettingEdit("Catalogue:LocalRoot", "")], access);
+        await h.Service.SaveAsync([new SettingEdit("Chat:Deployment", "")], access);
 
-        h.Configuration["Catalogue:LocalRoot"].Should().Be(@"C:\default");
+        h.Configuration["Chat:Deployment"].Should().Be(@"C:\default");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class SettingsServiceTests
         var access = await UnlockedAsync(h);
 
         var result = await h.Service.SaveAsync(
-            [new SettingEdit("Catalogue:Source", "Bitbucket"), new SettingEdit("Catalogue:ScanIntervalHours", "0"), new SettingEdit("Chat:Endpoint", "not a url"), new SettingEdit(SettingCatalogue.AdminEmail, "nobody")],
+            [new SettingEdit("Chat:Provider", "Bitbucket"), new SettingEdit("Catalogue:ScanIntervalHours", "0"), new SettingEdit("Chat:Endpoint", "not a url"), new SettingEdit(SettingCatalogue.AdminEmail, "nobody")],
             access);
 
         result.Saved.Should().BeFalse();
@@ -121,16 +121,6 @@ public class SettingsServiceTests
         complete.Saved.Should().BeTrue();
         complete.RestartNeeded.Should().BeTrue();
         h.Service.RestartPending.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task The_github_source_needs_an_owner_and_a_token()
-    {
-        using var h = new SettingsHarness();
-
-        var result = await h.Service.SaveAsync([new SettingEdit("Catalogue:Source", "GitHub")], await UnlockedAsync(h));
-
-        result.Errors.Should().HaveCount(2);
     }
 
     [Fact]
@@ -193,14 +183,6 @@ public class SettingsServiceTests
         provider.Load();
 
         provider.TryGet(Token, out _).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Test_connection_reports_how_many_repos_were_found()
-    {
-        using var h = new SettingsHarness();
-
-        (await h.Service.TestSourceAsync(await UnlockedAsync(h), TestContext.Current.CancellationToken)).Should().Be("Connected: 2 repositories found.");
     }
 
     [Fact]

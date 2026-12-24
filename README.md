@@ -168,7 +168,7 @@ can name them.
 - A repo name that two sources share is catalogued as `name@source` for both, and tools asked for the bare name answer with the two.
 - A service URL that matches repos in several sources links to the one in the caller's own source, or is left unmatched.
 - If any source cannot be listed, the scan fails and the previous catalogue is kept.
-- The settings page does not edit sources.
+- The settings page does not edit these; it has its own sources and groups (see Groups below).
 - Pipeline and promotion views read every Azure DevOps source. `AzureDevOps:Stages` is shared, so promotion order is the same
   across projects; a source can add its own `EnvironmentStages`. A project that cannot be read is named, and its repos show
   as unknown.
@@ -188,19 +188,85 @@ $env:Catalogue__Source = "AzureDevOps"
 dotnet run --project src/Loom.Mcp.Host
 ```
 
+### Groups
+
+Sources in one list are linked together. To keep estates apart, such as your own repos and other people's, add groups.
+Each has its own sources, catalogue file, scan and MCP address, and nothing links across them.
+
+The easiest way is **Settings**:
+
+1. Under **Repository sources**, add each place repos come from: a GitHub account, Azure DevOps projects or a folder of
+   clones, each with its own token if it needs one.
+   **Test** beside a source says whether its token works and what it can see.
+2. Under **Repository groups**, add a group and take all or ticked repos from one or more sources.
+3. **Import and export** moves both as JSON. Tokens are never in it.
+
+```json
+{
+  "sources": {
+    "ACME": { "type": "GitHub", "owner": "acme" },
+    "HOME": { "type": "Local", "root": "C:\\src\\home" }
+  },
+  "groups": {
+    "fun": { "displayName": "Fun", "sources": { "ACME": { "repositories": [ "reports" ] }, "HOME": {} } }
+  }
+}
+```
+
+The same can be written in configuration, as `Catalogue:Connections` for the sources and a group source that names one with
+`Connection`. A group can also spell its sources out in place:
+
+```json
+{
+  "Catalogue": {
+    "Groups": {
+      "research": {
+        "DisplayName": "Research",
+        "Untrusted": true,
+        "Sources": { "picked": { "Type": "GitHub", "Repositories": [ "owner/name" ] } }
+      }
+    }
+  }
+}
+```
+
+- One group is the **default**: it is served at `/mcp` and opened first. Choose it under **Repository groups**, or set
+  `Catalogue:DefaultGroup` to its id. With none chosen it is the first one. Changing it needs no restart.
+- The top-level `Source` settings describe a group only while there are no other groups. Top-level `Sources` stay a group
+  called Default beside the others.
+- A source added in Settings, or written under `Catalogue:Connections`, uses only its own token and API address. Without a
+  token a GitHub source reads public repos, and an Azure DevOps source uses the app's managed identity.
+- Each group is at `/mcp/{id}` and stored in `groups/{id}.db` beside it. Ids are letters and digits.
+- Pick the group in the web UI from the header, or open `/?group={id}`. The chat uses the chosen group. The Scan page scans every group, or just the chosen one.
+- A GitHub source can name single repos in place of an `Owner`: `"Repositories": [ "owner/name" ]`. Archived ones are
+  scanned when named. Without a token only public repos are readable, and GitHub allows 60 requests an hour, about 30 repos.
+- A repo that two sources offer, such as a GitHub repo you have also cloned, is listed once. They are matched by the
+  clone's `origin` address, so a clone without one stays separate. The hosted default branch is scanned. Turn on
+  **Use local branches** for the group (`"UseLocalBranches": true`) to scan the clone instead while it is on another
+  branch, uncommitted changes included.
+- Mark a group of other people's repos `"Untrusted": true`. No README briefs are made from it, and its MCP address tells
+  clients the content is third-party. A README or comment can still try to steer an AI agent; this does not prevent that.
+- A group can set `ServicePrefixes` and `Discovery:{plugin}:...` keys of its own. Credentials, pipeline stages and the scan
+  schedule are shared.
+- A change to a source or to a group's repositories applies at the next scan. Adding or removing a group, or changing its name or trust,
+  applies after a restart. A group written in a configuration file or environment variable is shown on the settings page
+  but can only be changed where it is written.
+- Anyone who can sign in can read every group. Run a separate instance where that matters.
+- Saved answers are not separated by group.
+
 ### Settings page
 
 Most of the above can be set from **Settings** in the left menu instead of files or environment variables, so someone who
 installs Loom does not need to know the configuration keys. It covers who the admin is, sign-in (B2C or any OpenID
-Connect provider), the repository source (local folder, Azure DevOps or GitHub) and the chat model (Azure OpenAI or OpenAI).
+Connect provider), repository sources and groups (local folders, Azure DevOps, GitHub) and the chat model (Azure OpenAI or OpenAI).
 
 - **Storage.** Values go in the same SQLite file as the catalogue. Secrets are encrypted with ASP.NET Data Protection; the key ring is
   the `keys` folder beside the database, so both must be on the same persistent volume. They are write-only: the page shows whether a
   secret is set, never the value. If the key ring is lost the secrets count as unset and are asked for again.
 - **Precedence.** Environment variables and App Service settings beat saved values, and the page shows those as locked.
   Saved values beat `appsettings`. So a deployment that already sets everything by environment variable is unchanged.
-- **Restart.** Repository source, chat model, admin email and the scan are used at once. Sign-in settings and `Chat:McpUrl` need a restart; the page says so and has a **Restart now** button (App Service and Docker start the app again by themselves).
-- **Test repository source** lists the repos with the saved settings so a wrong token or owner shows up before the first scan.
+- **Restart.** Changes to sources, the default group, the chat model, admin email and the scan are used at once. Sign-in settings and `Chat:McpUrl` need a restart; the page says so and has a **Restart now** button (App Service and Docker start the app again by themselves).
+- **Picking repositories** for a group lists what a source holds with its saved token, so a wrong token or owner shows up before the first scan.
 - **Change history** records who changed which setting and when, never the value.
 - Deployment and pipeline views (Promote, deployments) read Azure DevOps and say so when the source is something else.
 

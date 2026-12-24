@@ -5,7 +5,7 @@ namespace Loom.Mcp.Host.Scanning;
 
 /// <summary>Runs a scan at startup, then every <see cref="CatalogueOptions.ScanIntervalHours"/> hours.</summary>
 public sealed partial class ScanBackgroundService(
-    CatalogueScanService scans,
+    Loom.Mcp.Host.Groups.CatalogueGroups groups,
     IOptions<CatalogueOptions> options,
     ILogger<ScanBackgroundService> logger) : BackgroundService
 {
@@ -38,16 +38,20 @@ public sealed partial class ScanBackgroundService(
 
     private async Task TryScanAsync(CancellationToken cancellationToken)
     {
-        try
+        // One group at a time, so hosts are not asked for two estates at once. A failure stops only its own group.
+        foreach (var group in groups.All)
         {
-            await scans.RunAsync(cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            LogScanFailed(ex);
+            try
+            {
+                await group.Scans.RunAsync(cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogScanFailed(ex, group.Id);
+            }
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Catalogue scan failed; the previous snapshot is kept")]
-    private partial void LogScanFailed(Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Catalogue scan of group {Group} failed; the previous snapshot is kept")]
+    private partial void LogScanFailed(Exception exception, string group);
 }

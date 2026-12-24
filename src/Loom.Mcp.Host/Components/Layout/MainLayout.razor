@@ -1,6 +1,9 @@
 @inherits LayoutComponentBase
 @using Loom.Mcp.Host.Security
 @inject AuthOptions Auth
+@inject Loom.Mcp.Host.Groups.CatalogueGroups Groups
+@inject Loom.Mcp.Host.Groups.GroupSelection Selection
+@inject NavigationManager Navigation
 
 <MudThemeProvider />
 <MudPopoverProvider />
@@ -13,6 +16,15 @@
         <MudImage Src="img/loom.svg" Alt="Loom" Height="30" Class="ml-2" />
         <MudText Typo="Typo.h6" Class="ml-3 brand-name"><b>Loom</b> <span>MCP</span></MudText>
         <MudSpacer />
+        @if (Groups.All.Count > 1)
+        {
+            <MudMenu Label="@Selection.Current.DisplayName" EndIcon="@Icons.Material.Filled.ArrowDropDown" Color="Color.Inherit" AriaLabel="Repository group">
+                @foreach (var group in Groups.All)
+                {
+                    <MudMenuItem OnClick="@(() => Switch(group.Id))">@group.DisplayName</MudMenuItem>
+                }
+            </MudMenu>
+        }
         <ThemeMenu />
         @if (Auth.Enabled)
         {
@@ -31,4 +43,6 @@
 
 @code {
     private bool _drawerOpen = true;
+    // A full load, so every page and the chat start again on the chosen group.
+    private void Switch(string group) => Navigation.NavigateTo($"/?group={group}", forceLoad: true);
 }

@@ -6,10 +6,47 @@
 @implements IDisposable
 @inject CatalogueScanService Scans
 @inject ICatalogueReader Reader
-@inject IOptions<CatalogueOptions> Options
+@inject Loom.Mcp.Host.Groups.GroupSelection Selection
 @inject Loom.Mcp.Host.Discovery.DiscoveryStamp Stamp
+@inject Loom.Mcp.Host.Groups.CatalogueGroups Groups
+@inject IOptions<CatalogueOptions> ServerOptions
 
 <MudText Typo="Typo.h4" GutterBottom="true">Scan</MudText>
+
+@if (Several)
+{
+    var waiting = Waiting;
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudSimpleTable Dense="true" Class="mb-3">
+            <thead><tr><th>Group</th><th>Stored catalogue</th><th>Scan</th></tr></thead>
+            <tbody>
+            @foreach (var group in Groups.All)
+            {
+                var scan = group.Scans.Monitor.Current;
+                <tr>
+                    <td><b>@group.DisplayName</b></td>
+                    <td>@(_counts.GetValueOrDefault(group.Id) is { RepoCount: > 0 } stored ? $"{stored.RepoCount} repos, {stored.FailureCount} failures" : "empty")</td>
+                    <td>@Describe(scan)</td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+        @if (waiting.Count > 0)
+        {
+            <MudText Class="muted mb-2">Added but not loaded yet: @string.Join(", ", waiting). Restart Loom to scan them.</MudText>
+        }
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="StartAll" Disabled="@(Groups.ScanningAll)">Scan all groups</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Stop" OnClick="Groups.CancelScanAll" Disabled="@(!Groups.ScanningAll)">Cancel all</MudButton>
+        </MudStack>
+    </MudPaper>
+
+    <MudText Typo="Typo.h6" GutterBottom="true">@Selection.Current.DisplayName</MudText>
+}
+else if (Waiting.Count > 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">Added but not loaded yet: @string.Join(", ", Waiting). Restart Loom to scan them.</MudAlert>
+}
 
 <MudPaper Outlined="true" Class="pa-4 mb-4">
     @foreach (var source in SourceDefinition.From(Options.Value))
@@ -35,7 +72,7 @@
 }
 
 <MudStack Row="true" Spacing="2" Class="mb-4">
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="Start" Disabled="@Running">Start scan</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="Start" Disabled="@Running">@(Several ? $"Scan {Selection.Current.DisplayName} only" : "Start scan")</MudButton>
     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Stop" OnClick="Cancel" Disabled="@(!Running)">Cancel</MudButton>
 </MudStack>
 
@@ -76,12 +113,29 @@
     private Timer? _ticker;
     private ScanState _lastState;
 
+    private IOptions<CatalogueOptions> Options => Selection.Current.Options;
+
+    private readonly Dictionary<string, ScanStatus?> _counts = new(StringComparer.OrdinalIgnoreCase);
+
     private bool Running => _snapshot.State == ScanState.Running;
+
+    private bool Several => Groups.All.Count > 1;
+
+    // Groups saved on the settings page since startup.
+    private List<string> Waiting => [.. ServerOptions.Value.Groups.Keys.Where(id => Groups.Find(id) is null).Order(StringComparer.OrdinalIgnoreCase)];
+
+    private static string Describe(ScanSnapshot scan) => scan.State switch
+    {
+        ScanState.Idle => "",
+        ScanState.Running => scan.Total > 0 ? $"{scan.Phase}: {scan.Done} of {scan.Total}" : scan.Phase,
+        ScanState.Failed => $"Failed: {scan.Error}",
+        _ => scan.State.ToString(),
+    };
 
     private string Detail(SourceDefinition source) => source.Options.Type.ToUpperInvariant() switch
     {
         "AZUREDEVOPS" => $"{(source.Options.Organization.Length > 0 ? source.Options.Organization : Options.Value.AzureDevOps.Organization)}/{source.Options.Project}",
-        "GITHUB" => source.Options.Owner,
+        "GITHUB" => source.Options.Repositories.Count > 0 ? string.Join(", ", source.Options.Repositories) : source.Options.Owner,
         _ => source.Options.Root.Length > 0 ? source.Options.Root : Options.Value.LocalRoot,
     };
 
@@ -93,7 +147,31 @@
         _lastState = _snapshot.State;
         _stored = await Reader.GetScanStatusAsync(CancellationToken.None);
         Scans.Monitor.Changed += OnChanged;
-        _ticker = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        await CountAsync();
+        _ticker = new Timer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private async Task CountAsync()
+    {
+        foreach (var group in Groups.All)
+        {
+            _counts[group.Id] = await group.Reader.GetScanStatusAsync(CancellationToken.None);
+        }
+    }
+
+    private bool _wasBusy;
+
+    // Other groups' scans are followed by looking once a second; their counts are read again while any is running and once after.
+    private async Task TickAsync()
+    {
+        var busy = Several && Groups.All.Any(g => g.Scans.Monitor.Current.State == ScanState.Running);
+        if (busy || _wasBusy)
+        {
+            await CountAsync();
+        }
+
+        _wasBusy = busy;
+        StateHasChanged();
     }
 
     public void Dispose()
@@ -103,6 +181,12 @@
     }
 
     private void Start() => Scans.TryStart();
+
+    private void StartAll()
+    {
+        Groups.TryStartScanAll();
+        _wasBusy = true;
+    }
 
     private void Cancel() => Scans.Cancel();
 

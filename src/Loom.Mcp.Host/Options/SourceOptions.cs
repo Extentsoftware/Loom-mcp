@@ -3,6 +3,18 @@ namespace Loom.Mcp.Host.Options;
 /// <summary>One place repos come from. Which properties apply depends on <see cref="Type"/>.</summary>
 public sealed class SourceOptions
 {
+    /// <summary>
+    /// A name under <c>Catalogue:Connections</c>. When set, the account, token and type come from there, and
+    /// <see cref="Repositories"/> picks from it (none means all). An Azure DevOps pick is written <c>project/name</c>.
+    /// </summary>
+    public string Connection { get; set; } = string.Empty;
+
+    /// <summary>Filled in from a connection: keep only these repo names.</summary>
+    internal IReadOnlyList<string> Only { get; set; } = [];
+
+    /// <summary>Filled in from a connection that holds its own token.</summary>
+    internal CredentialOptions? Secret { get; set; }
+
     /// <summary>"Local", "AzureDevOps" or "GitHub".</summary>
     public string Type { get; set; } = string.Empty;
 
@@ -20,6 +32,9 @@ public sealed class SourceOptions
 
     /// <summary>GitHub organisation or user.</summary>
     public string Owner { get; set; } = string.Empty;
+
+    /// <summary>GitHub repositories picked one at a time, each as <c>owner/name</c>. Set this or <see cref="Owner"/>.</summary>
+    public List<string> Repositories { get; set; } = [];
 
     /// <summary>GitHub Enterprise Server API address. Blank uses <c>Catalogue:GitHub:ApiUrl</c>.</summary>
     public string ApiUrl { get; set; } = string.Empty;

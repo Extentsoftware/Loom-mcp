@@ -4,7 +4,6 @@
 @inject SettingsService Settings
 @inject Loom.Mcp.Host.Discovery.DiscoveryPlugins Plugins
 @inject Loom.Mcp.Host.Discovery.DiscoveryPreview Preview
-@inject Microsoft.Extensions.Options.IOptions<Loom.Mcp.Host.Options.CatalogueOptions> Catalogue
 
 <MudText Typo="Typo.h4" GutterBottom="true">Settings</MudText>
 
@@ -31,11 +30,6 @@ else if (_state == AccessState.Denied)
 }
 else
 {
-    @if (Catalogue.Value.Sources.Count > 0)
-    {
-        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">Repositories come from the sources listed in <code>Catalogue:Sources</code> (@string.Join(", ", Catalogue.Value.Sources.Keys)), so the Source, organisation, project and owner settings below do not choose what is scanned. Tokens saved here still apply to sources that name no credential.</MudAlert>
-    }
-
     @if (Settings.RestartPending)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
@@ -47,6 +41,17 @@ else
     @if (_restarting)
     {
         <MudAlert Severity="Severity.Info" Class="mb-4">Restarting. Reload this page in a few seconds. If you run Loom from a terminal, start it again.</MudAlert>
+    }
+
+    <SourceProfile Changed="Reload" />
+
+    @if (_retired.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+            Values saved for settings this page no longer has: <code>@string.Join(", ", _retired)</code>. Repository sources do not use them;
+            a source declared in a configuration file still can.
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small" Class="ml-3" OnClick="RemoveRetiredAsync">Remove them</MudButton>
+        </MudAlert>
     }
 
     <MudText Class="muted mb-4">Values set by environment variables cannot be changed here. Secrets are write-only: once saved they are never shown again.</MudText>
@@ -74,13 +79,7 @@ else
 
     <MudStack Row="true" Spacing="2" Class="mb-4">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@_busy">Save</MudButton>
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync" Disabled="@_busy">Test repository source</MudButton>
     </MudStack>
-
-    @if (_testResult is not null)
-    {
-        <MudAlert Severity="@(_testResult.StartsWith("Connected", StringComparison.Ordinal) ? Severity.Success : Severity.Error)" Variant="Variant.Outlined" Class="mb-4">@_testResult</MudAlert>
-    }
 
     <MudExpansionPanels Class="mb-4">
         <MudExpansionPanel Text="Try a discovery plugin on a repository">
@@ -133,11 +132,11 @@ else
     private readonly HashSet<string> _clears = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<SettingView> _views = [];
     private IReadOnlyList<SettingsAuditEntry> _audit = [];
+    private IReadOnlyList<string> _retired = [];
     private IReadOnlyList<string> _errors = [];
     private IReadOnlyList<string> _notes = [];
     private AccessState? _state;
     private string? _token;
-    private string? _testResult;
     private bool _tokenError;
     private bool _busy;
     private bool _restarting;
@@ -160,6 +159,7 @@ else
 
         _views = Settings.Describe();
         _audit = Settings.RecentAudit();
+        _retired = Settings.RetiredSaved();
     }
 
     private Task TokenKeyAsync(KeyboardEventArgs e) => e.Key == "Enter" ? UnlockAsync() : Task.CompletedTask;
@@ -203,13 +203,10 @@ else
         _busy = false;
     }
 
-    private async Task TestAsync()
+    private async Task RemoveRetiredAsync()
     {
-        _busy = true;
-        _testResult = "Testing...";
-        StateHasChanged();
-        _testResult = await Settings.TestSourceAsync(Access, CancellationToken.None);
-        _busy = false;
+        await Settings.RemoveRetiredAsync(Access);
+        Reload();
     }
 
     private async Task PreviewAsync()

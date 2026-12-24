@@ -1,0 +1,17 @@
+@foreach (var error in Errors)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-2">@error</MudAlert>
+}
+
+@foreach (var note in Notes)
+{
+    <MudAlert Severity="Severity.Success" Class="mb-2">@note</MudAlert>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Errors { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Notes { get; set; } = [];
+}

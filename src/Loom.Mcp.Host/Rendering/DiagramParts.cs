@@ -13,6 +13,7 @@ public enum DiagramParts
     Elasticsearch = 32,
     Cosmos = 64,
     Redis = 128,
-    Default = Callers | Calls | ServiceBus | SqlDatabases | Elasticsearch | Cosmos | Redis,
+    Containers = 256,
+    Default = Containers | Callers | Calls | ServiceBus | SqlDatabases | Elasticsearch | Cosmos | Redis,
     All = Default | SqlObjects,
 }

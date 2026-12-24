@@ -116,6 +116,20 @@ else
         <MudText Class="muted mb-2">Counts include shared projects each deployment is built from, so shared code counts for each.</MudText>
     }
 
+    @if (_detail.UnitLinks is { Count: > 0 } links)
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">How the deployments connect (@links.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>From</th><th>To</th><th>How</th><th>Port or path</th><th>Source</th></tr></thead>
+            <tbody>
+            @foreach (var l in links)
+            {
+                <tr><td>@l.From</td><td>@l.To</td><td>@l.Protocol</td><td class="mono">@l.Detail</td><td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@l.SourceFile" /></td></tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
     @if (_dependencies is not null)
     {
         <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">@(_detail.Units.Count > 1 || _unit.Length > 0 ? "Connections by deployment" : "Connections")</MudText>
@@ -230,6 +244,7 @@ else
 
     private static readonly (DiagramParts Part, string Label)[] PartOptions =
     [
+        (DiagramParts.Containers, "App and AI links"),
         (DiagramParts.Callers, "Callers"),
         (DiagramParts.Calls, "Calls"),
         (DiagramParts.ServiceBus, "Service Bus"),

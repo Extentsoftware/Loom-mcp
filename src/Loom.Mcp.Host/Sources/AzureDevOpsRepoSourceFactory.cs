@@ -23,7 +23,7 @@ public sealed class AzureDevOpsRepoSourceFactory(IHttpMessageHandlerFactory hand
         var shared = definition.Catalogue.AzureDevOps;
         var source = definition.Options;
         var credential = definition.Credential();
-        var organization = string.IsNullOrWhiteSpace(source.Organization) ? shared.Organization : source.Organization;
+        var organization = string.IsNullOrWhiteSpace(source.Organization) && source.Connection.Length == 0 ? shared.Organization : source.Organization;
         return new CatalogueOptions
         {
             AzureDevOps = new AzureDevOpsOptions

@@ -20,12 +20,33 @@
     <HeadOutlet @rendermode="InteractiveRenderMode" />
 </head>
 <body>
-    <Routes @rendermode="InteractiveRenderMode" />
+    <Routes @rendermode="InteractiveRenderMode" Group="@_group" />
     <script src="_content/MudBlazor/MudBlazor.min.js?v=9.12.0"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>
 
 @code {
+    private const string GroupCookie = "loom-group";
     private static readonly InteractiveServerRenderMode InteractiveRenderMode = new(prerender: false);
+    private string? _group;
+
+    [CascadingParameter]
+    private HttpContext? Http { get; set; }
+
+    // The interactive page has no request of its own, so the group is read here: ?group= first, then the last one chosen.
+    protected override void OnInitialized()
+    {
+        if (Http is null)
+        {
+            return;
+        }
+
+        string? asked = Http.Request.Query["group"];
+        _group = asked ?? Http.Request.Cookies[GroupCookie];
+        if (asked is not null)
+        {
+            Http.Response.Cookies.Append(GroupCookie, asked, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = Http.Request.IsHttps, MaxAge = TimeSpan.FromDays(365) });
+        }
+    }
 }

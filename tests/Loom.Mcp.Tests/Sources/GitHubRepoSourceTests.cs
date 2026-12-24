@@ -136,6 +136,67 @@ public class GitHubRepoSourceTests
         (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("Catalogue:GitHub:Owner");
     }
 
+    private static GitHubRepoSource Picked(ScriptedHandler handler, params string[] repositories) =>
+        new(new HttpClient(handler), Microsoft.Extensions.Options.Options.Create(new CatalogueOptions
+        {
+            GitHub = new GitHubOptions { Repositories = [.. repositories], MaxAttempts = 2, RetryDelayMilliseconds = 0 },
+        }));
+
+    [Fact]
+    public async Task Picked_repos_are_read_one_at_a_time_each_from_its_own_owner()
+    {
+        var handler = new ScriptedHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            "/repos/acme/goals" => Json(Repo("goals")),
+            "/repos/other/tool" => Json(Repo("tool", archived: true)),
+            "/repos/other/blank" => Json(Repo("blank", size: 0)),
+            _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip()) },
+        });
+
+        var handles = await Picked(handler, "acme/goals", " other/tool ", "Acme/Goals", "other/blank").ListAsync(TestContext.Current.CancellationToken);
+        await handles.Single(h => h.Name == "tool").Open(TestContext.Current.CancellationToken);
+
+        handles.Select(h => h.Name).Should().Equal("goals", "tool");
+        handler.Requests.Should().HaveCount(4);
+        handler.Requests.Last().RequestUri!.AbsolutePath.Should().Be("/repos/other/tool/zipball/main");
+        handler.Requests.Should().OnlyContain(r => r.Headers.Authorization == null);
+    }
+
+    [Fact]
+    public async Task A_picked_repo_that_is_not_there_is_named()
+    {
+        var handler = new ScriptedHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var act = () => Picked(handler, "acme/gone").ListAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("acme/gone");
+    }
+
+    [Theory]
+    [InlineData("goals")]
+    [InlineData("acme/goals/extra")]
+    [InlineData("acme/..")]
+    [InlineData("https://github.com/acme/goals")]
+    public async Task A_pick_that_is_not_owner_slash_name_is_refused_before_any_request(string entry)
+    {
+        var handler = new ScriptedHandler(_ => Json("{}"));
+
+        var act = () => Picked(handler, "acme/fine", entry).ListAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("owner/name");
+        handler.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_picked_repos_with_one_name_are_refused()
+    {
+        var handler = new ScriptedHandler(_ => Json("{}"));
+
+        var act = () => Picked(handler, "acme/goals", "other/Goals").ListAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("goals");
+    }
+
     [Fact]
     public async Task A_rejected_token_is_final_not_retried()
     {
@@ -146,4 +207,44 @@ public class GitHubRepoSourceTests
         await act.Should().ThrowAsync<HttpRequestException>();
         handler.Requests.Should().ContainSingle();
     }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true, "1 of them private")]
+    [InlineData(HttpStatusCode.OK, false, "none are private")]
+    [InlineData(HttpStatusCode.Forbidden, true, "read access to Contents")]
+    public async Task A_check_says_what_the_token_can_reach(HttpStatusCode contents, bool hasPrivate, string expected)
+    {
+        var source = Checking(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/user" => Json("""{ "login": "me" }"""),
+            "/orgs/acme/repos" => Json($$"""[ { "name": "api", "size": 1, "private": {{(hasPrivate ? "true" : "false")}} } ]"""),
+            _ => contents == HttpStatusCode.OK ? Json("[]") : new HttpResponseMessage(contents),
+        });
+
+        string said;
+        try
+        {
+            said = await source.CheckAsync(TestContext.Current.CancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            said = ex.Message;
+        }
+
+        said.Should().Contain(expected);
+    }
+
+    [Fact]
+    public async Task A_rejected_token_is_named_as_the_reason()
+    {
+        var source = Checking(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+        var check = () => source.CheckAsync(TestContext.Current.CancellationToken);
+
+        await check.Should().ThrowAsync<InvalidOperationException>().WithMessage("*rejected the token*");
+    }
+
+    private static GitHubRepoSource Checking(Func<HttpRequestMessage, HttpResponseMessage> respond) =>
+        new(new HttpClient(new ScriptedHandler(respond)), Microsoft.Extensions.Options.Options.Create(
+            new CatalogueOptions { GitHub = new GitHubOptions { Owner = "acme", Token = "t", MaxAttempts = 1 } }));
 }

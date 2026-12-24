@@ -46,10 +46,11 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             .Select(r => new DbAccessFact(RowReader.Text(r, "ObjectType"), RowReader.Text(r, "ObjectName"), RowReader.Text(r, "Operation"), RowReader.Text(r, "SourceFile")))
             .ToList();
 
+        var unitLinks = await Query<UnitLinkFact>(connection, "SELECT FromUnit AS [From], ToUnit AS [To], Protocol, Detail, SourceFile FROM UnitLinks WHERE Repo = @name ORDER BY FromUnit, ToUnit, Protocol", p, cancellationToken);
         var views = DeploymentUnitMappings.ToViews(units, endpoints, dbRows, busLinks);
         var hosting = await Query<HostingFact>(connection, "SELECT Kind, Evidence FROM Hosting WHERE Repo = @name ORDER BY Kind, Evidence", p, cancellationToken);
         var summary = rows[0].ToRepoSummaryRow().ToSummary();
-        var whole = new RepoDetail(summary, hosting, views, endpoints, DeploymentUnitMappings.CollapseDb(dbRows, units), busLinks, serviceLinks);
+        var whole = new RepoDetail(summary, hosting, views, endpoints, DeploymentUnitMappings.CollapseDb(dbRows, units), busLinks, serviceLinks, UnitLinks: unitLinks);
         if (string.IsNullOrWhiteSpace(unit))
         {
             return await WithExtrasAsync(connection, whole, whole, cancellationToken);
@@ -69,7 +70,8 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             [.. endpoints.Where(e => Owns(e.SourceFile))],
             DeploymentUnitMappings.CollapseDb(dbRows.Where(d => Owns(d.SourceFile)), [selected]),
             [.. busLinks.Where(b => Owns(b.SourceFile))],
-            [.. serviceLinks.Where(s => Owns(s.SourceFile))]);
+            [.. serviceLinks.Where(s => Owns(s.SourceFile))],
+            UnitLinks: [.. unitLinks.Where(l => l.From == selected.Name || l.To == selected.Name)]);
         return await WithExtrasAsync(connection, filtered, whole, cancellationToken);
     }
 

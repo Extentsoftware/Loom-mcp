@@ -25,7 +25,7 @@ public static class RepoTools
     }
 
     [McpServerTool(Name = "catalogue_get_repo", ReadOnly = true)]
-    [Description("What one repo is and how it runs: README summary, role (with evidence), units (each thing it deploys, with platform and workload), endpoints, database objects, Service Bus links, service URLs it calls, meta (owners, ports, build and run commands) and gaps (what the catalogue probably misses). The default view is compact: long lists are capped, most used or most exposed first, and the note says what was left out. Use full=true for everything, or catalogue_find_endpoints and catalogue_find_database_usage for one list.")]
+    [Description("What one repo is and how it runs: README summary, role (with evidence), units (each thing it deploys, with platform and workload), unit links (how those units talk to each other), endpoints, database objects, Service Bus links, service URLs it calls, meta (owners, ports, build and run commands) and gaps (what the catalogue probably misses). The default view is compact: long lists are capped, most used or most exposed first, and the note says what was left out. Use full=true for everything, or catalogue_find_endpoints and catalogue_find_database_usage for one list.")]
     public static async Task<RepoDetail> GetRepoAsync(
         ICatalogueReader catalogue,
         [Description("Exact repo name, for example supplier-api.")] string name,

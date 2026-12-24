@@ -100,7 +100,7 @@ public class MermaidDiagramsTests
              Use("table", "account.Users", "read", "shop-api"),
              Use("elasticsearch", "acme-{0}-elastic", "connects", "shop-api"),
              Use("elasticsearch", "(elasticsearch client)", "use", "shop-api"),
-             Use("index", "location-index", "use", "shop-api", "shop-job"),
+             Use("index", "product-index", "use", "shop-api", "shop-job"),
              Use("cosmos-container", "docs", "use", "shop-job"),
              Use("redis", "(redis client)", "use")],
             [], []);
@@ -113,7 +113,7 @@ public class MermaidDiagramsTests
     {
         var diagram = MermaidDiagrams.Units(WithStores(), NoDependencies());
 
-        diagram.Should().Contain("acme-core<br/>SQL database").And.Contain("acme-{0}-elastic<br/>Elasticsearch").And.Contain("location-index<br/>Elasticsearch");
+        diagram.Should().Contain("acme-core<br/>SQL database").And.Contain("acme-{0}-elastic<br/>Elasticsearch").And.Contain("product-index<br/>Elasticsearch");
         diagram.Should().Contain("docs<br/>Cosmos DB").And.Contain("Redis<br/>Redis");
         diagram.Should().NotContain("elasticsearch client");
         diagram.Should().NotContain("account.Users");
@@ -129,8 +129,8 @@ public class MermaidDiagramsTests
         var onlyElastic = MermaidDiagrams.Units(detail, NoDependencies(), parts: DiagramParts.Elasticsearch);
         var withTables = MermaidDiagrams.Units(detail, NoDependencies(), parts: DiagramParts.SqlObjects);
 
-        onlyElastic.Should().Contain("location-index").And.NotContain("acme-core").And.NotContain("docs<br/>");
-        withTables.Should().Contain("account.Users").And.Contain("|\"read\"|").And.NotContain("location-index");
+        onlyElastic.Should().Contain("product-index").And.NotContain("acme-core").And.NotContain("docs<br/>");
+        withTables.Should().Contain("account.Users").And.Contain("|\"read\"|").And.NotContain("product-index");
     }
 
     [Fact]

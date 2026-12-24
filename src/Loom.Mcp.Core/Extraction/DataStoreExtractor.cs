@@ -224,7 +224,7 @@ public sealed partial class DataStoreExtractor : IDiscoveryPlugin
     [GeneratedRegex(@"\b(IElasticClient|ElasticClient|ElasticsearchClient|IElasticsearchClient)\b")]
     private static partial Regex ElasticClientRegex();
 
-    // Only index-looking literals are taken ("location-index-v2"): any other string in a search file could be anything.
+    // Only index-looking literals are taken ("product-index-v2"): any other string in a search file could be anything.
     [GeneratedRegex(@"""([a-z][a-z0-9]*(?:[-_][a-z0-9]+)*[-_]index(?:[-_][a-z0-9]+)*)""")]
     private static partial Regex IndexLiteralRegex();
 
