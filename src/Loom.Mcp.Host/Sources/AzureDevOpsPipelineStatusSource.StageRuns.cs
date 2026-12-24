@@ -13,11 +13,6 @@ public sealed partial class AzureDevOpsPipelineStatusSource
 
     public async Task<IReadOnlyList<DeploymentRecord>> GetStageRunsAsync(string repo, CancellationToken cancellationToken)
     {
-        if (!IsAzureDevOps)
-        {
-            return [];
-        }
-
         if (_stageRuns.TryGetValue(repo, out var hit) && DateTimeOffset.UtcNow - hit.At < TimeSpan.FromSeconds(Ado.PipelineCacheSeconds))
         {
             return hit.Runs;
@@ -69,7 +64,7 @@ public sealed partial class AzureDevOpsPipelineStatusSource
             foreach (var record in doc.RootElement.GetProperty("records").EnumerateArray())
             {
                 if (record.GetProperty("type").GetString() != "Stage" || record.GetProperty("name").GetString() is not { } name
-                    || EnvironmentStageMap.StageOf(name, Ado.Stages, Ado.EnvironmentStages) is not { } stage)
+                    || EnvironmentStageMap.StageOf(name, Ado.StageList, Ado.EnvironmentStages) is not { } stage)
                 {
                     continue;
                 }

@@ -32,7 +32,10 @@ public sealed class GitHubRepoSource(HttpClient http, IOptions<CatalogueOptions>
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
-            repos = await ListPagesAsync($"{Api}/users/{owner}/repos?type=owner", cancellationToken);
+            // /users/{name}/repos lists public repos only, even with that user's own token. /user/repos includes the private ones.
+            repos = await IsTokenOwnerAsync(cancellationToken)
+                ? await ListPagesAsync($"{Api}/user/repos?affiliation=owner", cancellationToken)
+                : await ListPagesAsync($"{Api}/users/{owner}/repos?type=owner", cancellationToken);
         }
 
         return [.. repos
@@ -51,6 +54,28 @@ public sealed class GitHubRepoSource(HttpClient http, IOptions<CatalogueOptions>
             r.TryGetProperty("archived", out var archived) && archived.GetBoolean(),
             r.TryGetProperty("disabled", out var disabled) && disabled.GetBoolean(),
             r.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.GetInt64() == 0))];
+    }
+
+    private async Task<bool> IsTokenOwnerAsync(CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(_gh.Token))
+        {
+            return false;
+        }
+
+        try
+        {
+            var json = await WithRetryAsync(ct => SendAsync($"{Api}/user", ct), cancellationToken);
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("login", out var login)
+                && string.Equals(login.GetString(), _gh.Owner, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            // An app installation token has no user behind it. The public list is the right answer then.
+            return false;
+        }
     }
 
     private async Task<List<GitHubRepo>> ListPagesAsync(string url, CancellationToken cancellationToken)

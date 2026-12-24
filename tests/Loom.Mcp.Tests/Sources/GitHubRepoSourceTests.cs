@@ -73,6 +73,23 @@ public class GitHubRepoSourceTests
     }
 
     [Fact]
+    public async Task The_token_owners_own_account_is_listed_with_its_private_repos()
+    {
+        var handler = new ScriptedHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            "/orgs/acme/repos" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            "/user" => Json("""{"login":"Acme"}"""),
+            "/user/repos" => Json($"[{Repo("private-thing")}]"),
+            _ => Json("[]"),
+        });
+
+        var handles = await Source(handler).ListAsync(TestContext.Current.CancellationToken);
+
+        handles.Should().ContainSingle().Which.Name.Should().Be("private-thing");
+        handler.Requests.Last().RequestUri!.Query.Should().Contain("affiliation=owner");
+    }
+
+    [Fact]
     public async Task Reads_every_page()
     {
         var full = string.Join(",", Enumerable.Range(0, 100).Select(i => Repo("r" + i)));

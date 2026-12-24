@@ -130,9 +130,48 @@ Add to an agent client as an HTTP MCP server at `http://localhost:5180/mcp`.
 | `AzureDevOps:Pat` | none | read-only Code PAT. Set the `AZURE_DEVOPS_PAT` environment variable. Never put it in a file |
 | `AzureDevOps:Token` | none | Entra access token, used when no PAT is set. Environment variable `AZURE_DEVOPS_TOKEN` only |
 | `AzureDevOps:MaxAttempts` / `RetryDelayMilliseconds` | `5` / `2000` | retry with backoff on network errors (DNS drop-outs, resets, timeouts) |
-| `GitHub:Owner` | none | the organisation or user whose repos are scanned (archived and empty repos are skipped) |
+| `GitHub:Owner` | none | the organisation or user whose repos are scanned (archived and empty repos are skipped). Private repos of a user are included when the token is that user's own |
 | `GitHub:Token` | none | token with read access to contents. The `GITHUB_TOKEN` environment variable works too. Never put it in a file |
 | `GitHub:ApiUrl` | github.com | only for GitHub Enterprise Server, for example `https://git.example.com/api/v3` |
+
+### Several sources
+
+List sources under `Catalogue:Sources` to scan several places and link the repos across them, for example two Azure DevOps
+projects, or a GitHub account and a folder of clones. When any are listed, `Catalogue:Source` is ignored.
+
+```json
+{
+  "Catalogue": {
+    "Sources": {
+      "shop":     { "Type": "AzureDevOps", "Organization": "your-org", "Project": "shop" },
+      "billing":  { "Type": "AzureDevOps", "Organization": "your-org", "Project": "billing" },
+      "libs":     { "Type": "GitHub", "Owner": "your-account", "Credential": "GitHubMe" },
+      "scratch":  { "Type": "Local", "Root": "C:\\src\\scratch" }
+    }
+  }
+}
+```
+
+| Key | Applies to | Meaning |
+| --- | --- | --- |
+| `Type` | all | `Local`, `AzureDevOps` or `GitHub` |
+| `Root` | Local | folder holding the clones; blank uses `Catalogue:LocalRoot` |
+| `Organization`, `Project` | AzureDevOps | blank organisation uses `AzureDevOps:Organization` |
+| `EnvironmentStages` | AzureDevOps | environment name to stage, added to `AzureDevOps:EnvironmentStages` |
+| `Owner`, `ApiUrl` | GitHub | user or organisation; `ApiUrl` for GitHub Enterprise Server |
+| `Credential` | AzureDevOps, GitHub | a name under `Catalogue:Credentials`, each with a `Pat` (Azure DevOps) or `Token`. Blank uses the shared `AzureDevOps` or `GitHub` settings below |
+
+Supply a credential's secret through the environment (`Catalogue__Credentials__GitHubMe__Token`) or user-secrets, never a file.
+The shared GitHub token is only sent to the shared `GitHub:ApiUrl`. Use letters and digits for ids, so environment variables
+can name them.
+
+- A repo name that two sources share is catalogued as `name@source` for both, and tools asked for the bare name answer with the two.
+- A service URL that matches repos in several sources links to the one in the caller's own source, or is left unmatched.
+- If any source cannot be listed, the scan fails and the previous catalogue is kept.
+- The settings page does not edit sources.
+- Pipeline and promotion views read every Azure DevOps source. `AzureDevOps:Stages` is shared, so promotion order is the same
+  across projects; a source can add its own `EnvironmentStages`. A project that cannot be read is named, and its repos show
+  as unknown.
 
 Azure DevOps credentials are tried in this order, and resolved again for every request:
 

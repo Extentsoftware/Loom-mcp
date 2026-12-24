@@ -4,6 +4,7 @@
 @inject SettingsService Settings
 @inject Loom.Mcp.Host.Discovery.DiscoveryPlugins Plugins
 @inject Loom.Mcp.Host.Discovery.DiscoveryPreview Preview
+@inject Microsoft.Extensions.Options.IOptions<Loom.Mcp.Host.Options.CatalogueOptions> Catalogue
 
 <MudText Typo="Typo.h4" GutterBottom="true">Settings</MudText>
 
@@ -30,6 +31,11 @@ else if (_state == AccessState.Denied)
 }
 else
 {
+    @if (Catalogue.Value.Sources.Count > 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">Repositories come from the sources listed in <code>Catalogue:Sources</code> (@string.Join(", ", Catalogue.Value.Sources.Keys)), so the Source, organisation, project and owner settings below do not choose what is scanned. Tokens saved here still apply to sources that name no credential.</MudAlert>
+    }
+
     @if (Settings.RestartPending)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">

@@ -7,7 +7,7 @@ public static class RepoRoleClassifier
         string name, IReadOnlyCollection<string> hostingKinds, IReadOnlyCollection<string> workloads,
         int externalEndpoints, int internalEndpoints, int busPublishes, int busConsumes, bool ownsSchema)
     {
-        var lower = name.ToLowerInvariant();
+        var lower = Sources.RepoKey.ShortName(name).ToLowerInvariant();
         if (lower.StartsWith("db-", StringComparison.Ordinal) || (ownsSchema && externalEndpoints + internalEndpoints == 0))
         {
             return new RepoRole("Database schema", "Creates or migrates database objects and has no running service of its own.");

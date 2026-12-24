@@ -41,8 +41,8 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
     private static async Task InsertReposAsync(SqliteConnection connection, SqliteTransaction transaction, ScanResult result, CancellationToken ct)
     {
         await Run(connection, transaction,
-            "INSERT INTO Repos (Name, Url, Branch, ReadmeSummary, ReadmeText) VALUES (@Name, @Url, @Branch, @ReadmeSummary, @ReadmeText)",
-            result.Repos.Select(r => new { r.Name, r.Url, r.Branch, r.ReadmeSummary, r.ReadmeText }), ct);
+            "INSERT INTO Repos (Name, Url, Branch, ReadmeSummary, ReadmeText, SourceId, ShortName) VALUES (@Name, @Url, @Branch, @ReadmeSummary, @ReadmeText, @SourceId, @ShortName)",
+            result.Repos.Select(r => new { r.Name, r.Url, r.Branch, r.ReadmeSummary, r.ReadmeText, r.SourceId, r.ShortName }), ct);
         await Run(connection, transaction,
             "INSERT INTO RepoMeta (Repo, Kind, Value, SourceFile) VALUES (@Repo, @Kind, @Value, @SourceFile)",
             result.Repos.SelectMany(r => r.Meta.Select(m => new { Repo = r.Name, m.Kind, m.Value, m.SourceFile })), ct);

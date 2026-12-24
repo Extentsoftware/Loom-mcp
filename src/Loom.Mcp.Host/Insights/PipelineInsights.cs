@@ -59,6 +59,11 @@ public sealed class PipelineInsights(IPipelineStatusSource pipelines, ICatalogue
         var dependencies = PromotionDependencyFinder.Find(estate, exact);
         var lookup = await WithStageRunsAsync(snapshot, [exact, .. dependencies.Select(d => d.Repo)], ct);
         var readiness = PromotionReadinessChecker.Check(exact, stage, snapshot.Stages, dependencies, lookup);
+        if (snapshot.Unread.Count > 0)
+        {
+            readiness = readiness with { Notes = [.. snapshot.Unread, .. readiness.Notes] };
+        }
+
         return new PromotionView(readiness, null, snapshot.FetchedAt);
     }
 

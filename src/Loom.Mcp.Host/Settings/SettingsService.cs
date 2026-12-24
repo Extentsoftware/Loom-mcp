@@ -57,7 +57,8 @@ public sealed class SettingsService(
 
         if (errors.Count == 0)
         {
-            errors.AddRange(SettingsValidator.CheckCombination(key => After(key, known)));
+            var sourcesListed = configuration.GetSection("Catalogue:Sources").GetChildren().Any();
+            errors.AddRange(SettingsValidator.CheckCombination(key => After(key, known), sourcesListed));
         }
 
         if (errors.Count > 0)

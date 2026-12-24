@@ -22,4 +22,13 @@ public sealed class CatalogueOptions
     public AzureDevOpsOptions AzureDevOps { get; set; } = new();
 
     public GitHubOptions GitHub { get; set; } = new();
+
+    /// <summary>
+    /// Several repo sources scanned and linked together, keyed by a short id (letters and digits, so environment variables can
+    /// name it). When any are listed, <see cref="Source"/> is ignored.
+    /// </summary>
+    public Dictionary<string, SourceOptions> Sources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Named secrets a source can ask for with <see cref="SourceOptions.Credential"/>.</summary>
+    public Dictionary<string, CredentialOptions> Credentials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

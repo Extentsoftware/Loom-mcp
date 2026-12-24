@@ -8,7 +8,9 @@ public static class CatalogueSchema
             Url TEXT NULL,
             Branch TEXT NULL,
             ReadmeSummary TEXT NULL,
-            ReadmeText TEXT NULL);
+            ReadmeText TEXT NULL,
+            SourceId TEXT NULL,
+            ShortName TEXT NULL);
         CREATE TABLE IF NOT EXISTS SecretRefs (
             Repo TEXT NOT NULL COLLATE NOCASE, Name TEXT NOT NULL COLLATE NOCASE, Kind TEXT NOT NULL,
             Confidence TEXT NOT NULL, Vault TEXT NULL, SourceFile TEXT NOT NULL);

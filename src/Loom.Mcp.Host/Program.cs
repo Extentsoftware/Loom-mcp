@@ -92,14 +92,15 @@ builder.Services.AddSingleton<DiscoveryPreview>();
 builder.Services.AddSingleton(sp => new SettingDefinitions(sp.GetRequiredService<DiscoveryPlugins>().Definitions()));
 
 builder.Services.AddSingleton<IAzureDevOpsTokenProvider, DefaultAzureCredentialTokenProvider>();
-builder.Services.AddTransient<AzureDevOpsAuthHandler>();
-builder.Services.AddHttpClient<IPipelineStatusSource, AzureDevOpsPipelineStatusSource>(c => c.Timeout = TimeSpan.FromMinutes(2))
-    .AddHttpMessageHandler<AzureDevOpsAuthHandler>();
+builder.Services.AddHttpClient(PipelineReaders.HttpClientName);
+builder.Services.AddSingleton<IPipelineStatusSource>(sp => new ProjectPipelineStatusSource(
+    sp.GetRequiredService<IOptions<CatalogueOptions>>(), sp.GetRequiredService<ICatalogueReader>(), PipelineReaders.From(sp)));
 
-builder.Services.AddHttpClient<AzureDevOpsRepoSource>(c => c.Timeout = TimeSpan.FromMinutes(15))
-    .AddHttpMessageHandler<AzureDevOpsAuthHandler>();
-builder.Services.AddHttpClient<GitHubRepoSource>(c => c.Timeout = TimeSpan.FromMinutes(15));
-builder.Services.AddTransient<LocalFolderRepoSource>();
+builder.Services.AddHttpClient(AzureDevOpsRepoSourceFactory.HttpClientName);
+builder.Services.AddHttpClient(GitHubRepoSourceFactory.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(15));
+builder.Services.AddSingleton<IRepoSourceFactory, LocalFolderRepoSourceFactory>();
+builder.Services.AddSingleton<IRepoSourceFactory, AzureDevOpsRepoSourceFactory>();
+builder.Services.AddSingleton<IRepoSourceFactory, GitHubRepoSourceFactory>();
 builder.Services.AddSingleton<IRepoSource, ConfiguredRepoSource>();
 
 builder.Services.AddSingleton<ScanMonitor>();
@@ -122,7 +123,11 @@ builder.Services.AddMudServices();
 builder.Services.AddMcpServer(o => o.ServerInfo = new() { Name = "Loom MCP", Version = "1.0.0" })
     .WithHttpTransport()
     .WithToolsFromAssembly()
-    .WithRequestFilters(f => f.AddCallToolFilter(UnknownArgumentGuard.Wrap));
+    .WithRequestFilters(f =>
+    {
+        f.AddCallToolFilter(UnknownArgumentGuard.Wrap);
+        f.AddCallToolFilter(AmbiguousRepoGuard.Wrap);
+    });
 
 var app = builder.Build();
 

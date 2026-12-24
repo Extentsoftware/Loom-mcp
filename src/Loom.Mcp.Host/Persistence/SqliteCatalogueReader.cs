@@ -207,8 +207,8 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         })];
     }
 
-    private static bool IsUiName(string name) =>
-        name.EndsWith("appui", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-ui", StringComparison.OrdinalIgnoreCase) || name.Contains("-mfe", StringComparison.OrdinalIgnoreCase);
+    private static bool IsUiName(string key) =>
+        Loom.Mcp.Core.Sources.RepoKey.ShortName(key) is var name && name.EndsWith("appui", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-ui", StringComparison.OrdinalIgnoreCase) || name.Contains("-mfe", StringComparison.OrdinalIgnoreCase);
 
     private async Task<RepoDetail> WithExtrasAsync(SqliteConnection connection, RepoDetail detail, RepoDetail whole, CancellationToken ct)
     {
@@ -231,6 +231,13 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         await using var connection = await connections.OpenAsync(cancellationToken);
         var rows = await QueryRows(connection, "SELECT ReadmeText FROM Repos WHERE Name = @name", new { name }, cancellationToken);
         return rows.Count == 0 ? null : RowReader.OptionalText(rows[0], "ReadmeText");
+    }
+
+    public async Task<IReadOnlyList<RepoIdentity>> GetRepoIdentitiesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var rows = await QueryRows(connection, "SELECT Name, COALESCE(ShortName, Name) AS ShortName, SourceId FROM Repos ORDER BY Name", null, cancellationToken);
+        return [.. rows.Select(r => new RepoIdentity(RowReader.Text(r, "Name"), RowReader.Text(r, "ShortName"), RowReader.OptionalText(r, "SourceId")))];
     }
 
     public async Task<ScanStatus> GetScanStatusAsync(CancellationToken cancellationToken)

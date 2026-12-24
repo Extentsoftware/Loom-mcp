@@ -47,7 +47,7 @@ public static class SettingsValidator
     }
 
     /// <summary>Rules on the settings as they will be after the save. <paramref name="get"/> reads the effective value of a key.</summary>
-    public static IReadOnlyList<string> CheckCombination(Func<string, string?> get)
+    public static IReadOnlyList<string> CheckCombination(Func<string, string?> get, bool sourcesListed = false)
     {
         var errors = new List<string>();
         bool Has(string key) => !string.IsNullOrWhiteSpace(get(key));
@@ -74,7 +74,8 @@ public static class SettingsValidator
             }
         }
 
-        switch (get(SettingCatalogue.RepoSource)?.Trim().ToUpperInvariant())
+        // With Catalogue:Sources listed, the single-source settings are not what is scanned, so they are not required.
+        switch (sourcesListed ? null : get(SettingCatalogue.RepoSource)?.Trim().ToUpperInvariant())
         {
             case "GITHUB":
                 Need("Catalogue:GitHub:Owner", "for the GitHub source");

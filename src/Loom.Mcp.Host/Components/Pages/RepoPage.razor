@@ -12,6 +12,10 @@ else
     {
         <MudText Class="mb-2"><MudLink Href="@link.ToString()" Target="_blank" rel="noreferrer">@_detail.Summary.Url</MudLink> <span class="muted">(@_detail.Summary.Branch)</span></MudText>
     }
+    @if (_detail.Summary.Source is { } source && source != Loom.Mcp.Host.Sources.SourceDefinition.SingleSourceId)
+    {
+        <MudText Class="muted mb-2">Source: @source</MudText>
+    }
     <div class="mb-3">@foreach (var h in _detail.Hosting.DistinctBy(x => x.Kind)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" title="@h.Evidence">@h.Kind</MudChip> }</div>
     @if (!string.IsNullOrWhiteSpace(_detail.Summary.ReadmeSummary))
     {

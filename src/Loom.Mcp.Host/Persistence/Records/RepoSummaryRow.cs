@@ -8,10 +8,11 @@ internal sealed record RepoSummaryRow(
     string? HostingKinds,
     long Endpoints,
     long DatabaseObjects,
-    long BusLinks)
+    long BusLinks,
+    string? Source)
 {
     public const string Columns = """
-        r.Name, r.Url, r.Branch, r.ReadmeSummary,
+        r.Name, r.Url, r.Branch, r.ReadmeSummary, r.SourceId AS Source,
         COALESCE((SELECT group_concat(DISTINCT h.Kind) FROM Hosting h WHERE h.Repo = r.Name), '') AS HostingKinds,
         (SELECT COUNT(*) FROM Endpoints e WHERE e.Repo = r.Name) AS Endpoints,
         (SELECT COUNT(*) FROM DbAccess d WHERE d.Repo = r.Name) AS DatabaseObjects,

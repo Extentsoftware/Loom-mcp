@@ -8,4 +8,8 @@ public sealed record RepoSummary(
     IReadOnlyList<string> Hosting,
     int Endpoints,
     int DatabaseObjects,
-    int BusLinks);
+    int BusLinks)
+{
+    /// <summary>The configured source the repo came from.</summary>
+    public string? Source { get; init; }
+}

@@ -18,7 +18,13 @@ public sealed class AzureDevOpsOptions
     public int RetryDelayMilliseconds { get; set; } = 2000;
 
     /// <summary>Stages in promotion order. An environment belongs to a stage when its name is the stage or contains it as a word (acme-uat, UAT, uat-eu).</summary>
-    public string[] Stages { get; set; } = ["DEV", "UAT", "PROD"];
+    // No default here: configuration binding appends to a list that already has items.
+    public string[] Stages { get; set; } = [];
+
+    /// <summary><see cref="Stages"/>, or DEV, UAT, PROD when none are configured.</summary>
+    public IReadOnlyList<string> StageList => Stages.Length > 0 ? Stages : DefaultStages;
+
+    private static readonly string[] DefaultStages = ["DEV", "UAT", "PROD"];
 
     /// <summary>Exact environment name to stage, for environments whose names do not contain the stage word.</summary>
     public Dictionary<string, string> EnvironmentStages { get; set; } = new(StringComparer.OrdinalIgnoreCase);
