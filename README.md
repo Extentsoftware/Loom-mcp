@@ -6,6 +6,9 @@ An MCP server that answers "how do our repos link together?". It scans repos, ex
 stores them in a local SQLite database, and serves them as read-only MCP tools so agents can understand the whole
 system instead of one repo at a time.
 
+<img width="1094" height="952" alt="image" src="https://github.com/user-attachments/assets/3ddbbcb2-84f9-45c9-8744-7524e4b11c03" />
+
+
 ## What it learns about each repo
 
 | Fact | Source |
@@ -350,8 +353,13 @@ copy it to `profiles/<name>.json` and set `Loom__Profile=<name>`. A missing prof
 - **Repo page**: a plain-English role with its evidence, owners (from `CODEOWNERS`), README build and run commands, ports, config section names (never values), pipeline files and the SonarCloud project key, a "check before relying on this" list of gaps, and every source file is a link to the evidence in Azure DevOps. Service URLs that could not be matched say "not matched" instead of guessing.
 - **Systems** (`/systems`): repos grouped by the first word of the name, a diagram of how systems connect, and one system's diagram. The grouping is a hint, not a boundary.
 - **Impact and flow** (`/impact`): what is affected if a repo, table, topic, message type or endpoint changes, and a hop-by-hop trace of a flow with a diagram.
+<img width="884" height="191" alt="image" src="https://github.com/user-attachments/assets/6995063b-e72f-40de-b5db-72f2a68109a1" />
+
 - **Changes** (`/changes`): each scan is compared with the one it replaces; added and removed repos, endpoints, database objects and links are kept for 90 days.
 - **Gaps** (`/gaps`), **Compare** (`/compare`) and **Glossary** (`/glossary`).
+
+<img width="813" height="150" alt="image" src="https://github.com/user-attachments/assets/d3fe224e-c351-4d81-a90d-873c7ee45f81" />
+
 
 Everything here comes from static analysis; impact lists name repos the catalogue can see and say what it cannot (shared libraries, URLs built at run time).
 Not done: Jira links (no provable source in the repos) and Confluence export (writing to an external system is a human decision).
@@ -368,6 +376,9 @@ records (live, cached for `PipelineCacheSeconds`, default 120) to show what is d
 promotion: the repo must have a successful deployment in the previous stage, and each dependency (services it calls,
 publishers of messages it consumes, db-* repos owning tables it uses) must already run the same or a newer build in the
 target stage. The verdict is `ready`, `blocked` or `check`. Dependencies are static analysis, so treat them as a strong hint.
+
+<img width="980" height="149" alt="image" src="https://github.com/user-attachments/assets/0df9c14d-d1fc-4697-8eb0-7228a8064ea5" />
+
 
 - **Read-only.** It never triggers, approves or retries a deployment.
 - **Credential:** `AZURE_DEVOPS_PAT` (or `AZURE_DEVOPS_TOKEN`) needs read access to *Environments* and *Build*; a code-read PAT is not enough. Without it the tools return a plain `error`.
