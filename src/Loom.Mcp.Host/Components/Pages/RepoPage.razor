@@ -51,6 +51,7 @@ else
                 var sections = meta.Where(m => m.Kind == "config").ToList();
                 var pipelines = meta.Where(m => m.Kind == "pipeline").ToList();
                 var sonar = meta.FirstOrDefault(m => m.Kind == "sonar");
+                var firmware = meta.Where(m => m.Kind == "firmware").ToList();
                 <div class="metagrid">
                     @if (owners.Count > 0)
                     {
@@ -59,6 +60,10 @@ else
                     @if (commands.Count > 0)
                     {
                         <div><MudText Typo="Typo.overline">Build and run (from the README)</MudText><ul class="plain">@foreach (var c in commands) { <li class="mono">@c.Value</li> }</ul></div>
+                    }
+                    @if (firmware.Count > 0)
+                    {
+                        <div><MudText Typo="Typo.overline">Firmware</MudText><ul class="plain">@foreach (var f in firmware) { <li class="mono">@f.Value</li> }</ul></div>
                     }
                     @if (ports.Count > 0)
                     {
@@ -216,6 +221,20 @@ else
                     <td>@if (s.TargetRepo is not null) { <MudLink Href="@($"repo/{Uri.EscapeDataString(s.TargetRepo)}")">@s.TargetRepo</MudLink> } else { <span class="muted" title="The URL could not be matched to a catalogue repo, so no link is guessed">not matched</span> }</td>
                     <td class="muted mono"><SourceLink RepoUrl="@_detail.Summary.Url" Branch="@_detail.Summary.Branch" File="@s.SourceFile" /></td>
                 </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_dependencies is { Packages.Count: > 0 })
+    {
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">NuGet packages between repos (@_dependencies.Packages.Count)</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Package</th><th>Built by</th><th>Used by</th><th>Version used</th></tr></thead>
+            <tbody>
+            @foreach (var p in _dependencies.Packages)
+            {
+                <tr><td class="mono">@p.Package</td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Publisher)}")">@p.Publisher</MudLink>@(p.Probable ? " (probable)" : null)</td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Consumer)}")">@p.Consumer</MudLink></td><td class="mono">@p.Version</td></tr>
             }
             </tbody>
         </MudSimpleTable>

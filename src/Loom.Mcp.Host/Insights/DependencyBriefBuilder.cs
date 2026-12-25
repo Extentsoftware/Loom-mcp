@@ -10,6 +10,7 @@ public static class DependencyBriefBuilder
     private const int ParticipantsPerList = 10;
     private const int ExamplesPerRepo = 5;
     private const int SummaryLength = 140;
+    private const int PackageLinks = 20;
 
     public static DependencyBrief Build(DependencyView view, IReadOnlyDictionary<string, string?> summaries, int topRepos = DefaultTopRepos, bool allObjects = false, int topChannels = DefaultTopChannels)
     {
@@ -22,7 +23,8 @@ public static class DependencyBriefBuilder
             .Take(topChannels)
             .Select(c => c with { Publishers = [.. c.Publishers.Take(ParticipantsPerList)], ProbablePublishers = [.. c.ProbablePublishers.Take(ParticipantsPerList)], Consumers = [.. c.Consumers.Take(ParticipantsPerList)], ConfiguredOnly = [.. c.ConfiguredOnly.Take(ParticipantsPerList)] })];
         var omitted = view.BusChannels.Count - channels.Count;
-        return new DependencyBrief(view.Repo, view.CallsOut, callers, channels, Shared(view.SharedDatabaseObjects, Math.Max(topRepos, 1), allObjects), omitted > 0 ? omitted : null);
+        return new DependencyBrief(view.Repo, view.CallsOut, callers, channels, Shared(view.SharedDatabaseObjects, Math.Max(topRepos, 1), allObjects), omitted > 0 ? omitted : null,
+            [.. (view.Packages ?? []).Take(PackageLinks)], view.Packages?.Count > PackageLinks ? view.Packages.Count - PackageLinks : null);
     }
 
     private static SharedDatabaseBrief Shared(IReadOnlyList<SharedDbObject> rows, int topRepos, bool allObjects)

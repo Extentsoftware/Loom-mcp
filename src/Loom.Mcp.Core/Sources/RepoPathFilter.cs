@@ -3,7 +3,7 @@ namespace Loom.Mcp.Core.Sources;
 /// <summary>Decides which paths are worth reading. Test projects and build output say nothing about the running system.</summary>
 public static class RepoPathFilter
 {
-    private static readonly string[] SkippedSegments = ["bin", "obj", "node_modules", ".git", "packages", "dist", "coverage", ".vs"];
+    private static readonly string[] SkippedSegments = ["bin", "obj", "node_modules", ".git", "packages", "dist", "coverage", ".vs", ".pio"];
 
     // Copies of build output kept beside it (bin_review, obj_old...) repeat the real files.
     private static bool IsBuildCopy(string segment) =>

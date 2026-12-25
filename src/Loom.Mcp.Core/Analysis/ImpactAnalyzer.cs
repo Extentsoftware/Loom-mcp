@@ -1,11 +1,13 @@
+using Loom.Mcp.Core.Model;
+
 namespace Loom.Mcp.Core.Analysis;
 
 /// <summary>Answers "what do I need to check if I change this?" for a repo, table, topic, message type or endpoint route.</summary>
 public static class ImpactAnalyzer
 {
-    public static readonly string[] Kinds = ["repo", "table", "topic", "message", "endpoint"];
+    public static readonly string[] Kinds = ["repo", "table", "topic", "message", "endpoint", "package"];
 
-    private const string StaticNote = "Built by static analysis: a repo that reaches this some other way (a shared library, runtime-built URLs) will not appear.";
+    private const string StaticNote = "Built by static analysis: a repo that reaches this some other way (source copied in, runtime-built URLs) will not appear.";
 
     public static ImpactResult Analyze(EstateData data, string kind, string name) => kind.ToLowerInvariant() switch
     {
@@ -14,6 +16,7 @@ public static class ImpactAnalyzer
         "topic" => ForChannel(data, name, topic: true),
         "message" => ForChannel(data, name, topic: false),
         "endpoint" => ForEndpoint(data, name),
+        "package" => ForPackage(data, name),
         _ => new ImpactResult(kind, name, [], [], [], [$"Unknown kind '{kind}'. Use one of: {string.Join(", ", Kinds)}."]),
     };
 
@@ -42,11 +45,56 @@ public static class ImpactAnalyzer
         direct.AddRange(data.DbUses.Where(d => written.Contains(d.ObjectName) && !d.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)).DistinctBy(d => (d.Repo, d.ObjectName))
             .Select(d => new ImpactItem(d.Repo, $"{d.Operation}s a table/procedure it writes", d.ObjectName)));
 
+        var packageLinks = PackageLinkResolver.Resolve(data.Packages);
+        direct.AddRange(packageLinks.Where(l => l.Publisher.Equals(repo, StringComparison.OrdinalIgnoreCase))
+            .Select(l => new ImpactItem(l.Consumer, l.Probable ? "uses a NuGet package it probably builds" : "uses a NuGet package it builds", Label(l.Package, l.Version))));
+
         var directRepos = direct.Select(d => d.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var indirect = data.Links.Where(l => l.TargetRepo is not null && directRepos.Contains(l.TargetRepo) && !directRepos.Contains(l.Repo) && !l.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(l => l.Repo).Select(l => new ImpactItem(l.Repo, "calls " + l.TargetRepo, l.ConfigKey)).ToList();
-        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [StaticNote]);
+        indirect.AddRange(Downstream(packageLinks, repo, directRepos));
+        var notes = PackageLinkResolver.Ambiguous(data.Packages).Where(a => a.Repos.Contains(repo, StringComparer.OrdinalIgnoreCase))
+            .Select(a => $"{a.Package} is built by several repos ({string.Join(", ", a.Repos)}), so its users are not listed.");
+        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [.. notes, StaticNote]);
     }
+
+    // A repo that uses the package and builds its own passes the change on, so follow those until nothing new is reached.
+    private static IEnumerable<ImpactItem> Downstream(IReadOnlyList<PackageLink> links, string start, HashSet<string> direct)
+    {
+        // A repo already listed as directly affected is still followed: the users of its packages are affected too.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { start };
+        var frontier = new Queue<string>(links.Where(l => l.Publisher.Equals(start, StringComparison.OrdinalIgnoreCase)).Select(l => l.Consumer));
+        while (frontier.Count > 0)
+        {
+            var publisher = frontier.Dequeue();
+            foreach (var link in links.Where(l => l.Publisher.Equals(publisher, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (seen.Add(link.Consumer))
+                {
+                    frontier.Enqueue(link.Consumer);
+                    if (!direct.Contains(link.Consumer))
+                    {
+                        yield return new ImpactItem(link.Consumer, $"uses a NuGet package built by {link.Publisher}", Label(link.Package, link.Version));
+                    }
+                }
+            }
+        }
+    }
+
+    private static ImpactResult ForPackage(EstateData data, string name)
+    {
+        var matches = data.Packages.Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0)
+        {
+            matches = [.. data.Packages.Where(p => p.Name.Contains(name, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        var items = matches.OrderBy(p => p.Direction == PackageLinkResolver.Uses ? 1 : 0).ThenBy(p => p.Repo, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new ImpactItem(p.Repo, p.Direction switch { PackageLinkResolver.Publishes => "builds it", PackageLinkResolver.ProbablyPublishes => "probably builds it", _ => "uses it" }, Label(p.Name, p.Version)));
+        return new ImpactResult("package", name, [.. matches.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)], Dedupe(items), [], ["A repo on an older version is only affected once it upgrades.", StaticNote]);
+    }
+
+    private static string Label(string package, string? version) => version is null ? package : $"{package} {version}";
 
     private static ImpactResult ForTable(EstateData data, string name)
     {
@@ -66,8 +114,15 @@ public static class ImpactAnalyzer
 
     private static ImpactResult ForChannel(EstateData data, string name, bool topic)
     {
-        var groups = BusMapBuilder.Build(data.BusRows)
-            .Where(g => (topic ? g.Topics : g.MessageTypes).Any(t => t.Contains(name, StringComparison.OrdinalIgnoreCase))).ToList();
+        var channels = BusMapBuilder.Build(data.BusRows);
+        List<BusMapGroup> Named(string text) =>
+            [.. channels.Where(g => (topic ? g.Topics : g.MessageTypes).Any(t => t.Contains(text, StringComparison.OrdinalIgnoreCase)))];
+        var groups = Named(name);
+        if (groups.Count == 0 && !topic)
+        {
+            // A channel shows a type by its short name unless two namespaces share it.
+            groups = Named(MessageTypeName.WithoutNamespace(name));
+        }
         var items = new List<ImpactItem>();
         foreach (var g in groups)
         {

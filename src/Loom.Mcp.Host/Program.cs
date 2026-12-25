@@ -73,6 +73,8 @@ builder.Services.AddSingleton<Loom.Mcp.Host.Readme.IReadmeSummariser, Loom.Mcp.H
 builder.Services.AddSingleton<IFactExtractor, ReadmeExtractor>();
 builder.Services.AddSingleton<IFactExtractor, HostingExtractor>();
 builder.Services.AddSingleton<IFactExtractor, DeploymentUnitExtractor>();
+builder.Services.AddSingleton<IFactExtractor, PlatformIoExtractor>();
+builder.Services.AddSingleton<IFactExtractor, NuGetPackageExtractor>();
 builder.Services.AddSingleton<IFactExtractor, AppSettingsExtractor>();
 builder.Services.AddSingleton<IFactExtractor, FrontendConfigExtractor>();
 builder.Services.AddSingleton<IFactExtractor, ApiEndpointExtractor>();

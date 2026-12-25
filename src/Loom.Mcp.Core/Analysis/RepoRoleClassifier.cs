@@ -38,6 +38,11 @@ public static class RepoRoleClassifier
             return new RepoRole("Internal service API", $"Exposes {internalEndpoints} internal (pod-to-pod) endpoint(s) and none external.");
         }
 
+        if (hostingKinds.Contains("firmware"))
+        {
+            return new RepoRole("Device firmware", "Builds embedded projects that are flashed to boards (platformio.ini found).");
+        }
+
         if (busConsumes > 0 || busPublishes > 0)
         {
             return new RepoRole("Background worker", $"No HTTP endpoints; publishes {busPublishes} and consumes {busConsumes} Service Bus link(s).");

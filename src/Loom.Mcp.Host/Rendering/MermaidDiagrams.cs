@@ -132,8 +132,8 @@ public static class MermaidDiagrams
         foreach (var link in links)
         {
             var group = GroupOf(dependencies, link);
-            var channel = graph.Node((group is { Topics.Count: > 0 } ? group.Topics[0] : null) ?? link.Topic ?? link.MessageType!, "topic");
-            var type = link.MessageType is not null && (group?.Topics.Count > 0 || link.Topic is not null) ? link.MessageType : null;
+            var channel = graph.Node((group is { Topics.Count: > 0 } ? group.Topics[0] : null) ?? link.Topic ?? MessageTypeName.WithoutNamespace(link.MessageType!), "topic");
+            var type = link.MessageType is not null && (group?.Topics.Count > 0 || link.Topic is not null) && link.MessageType is not null ? MessageTypeName.WithoutNamespace(link.MessageType) : null;
             foreach (var owner in owners(link.SourceFile))
             {
                 switch (link.Direction)
@@ -155,7 +155,7 @@ public static class MermaidDiagrams
         // The message types shown are the channel's: the tie between one repo and one type is not always provable.
         foreach (var group in dependencies.BusChannels)
         {
-            var shown = links.Where(l => GroupOf(dependencies, l) == group).Select(l => (group.Topics.Count > 0 ? group.Topics[0] : null) ?? l.Topic ?? l.MessageType!).FirstOrDefault();
+            var shown = links.Where(l => GroupOf(dependencies, l) == group).Select(l => (group.Topics.Count > 0 ? group.Topics[0] : null) ?? l.Topic ?? MessageTypeName.WithoutNamespace(l.MessageType!)).FirstOrDefault();
             if (shown is null)
             {
                 continue;
@@ -178,7 +178,8 @@ public static class MermaidDiagrams
     private static BusMapGroup? GroupOf(DependencyView dependencies, BusLinkFact link) =>
         dependencies.BusChannels.FirstOrDefault(g =>
             (link.Topic is not null && g.Topics.Contains(link.Topic, StringComparer.OrdinalIgnoreCase))
-            || (link.MessageType is not null && g.MessageTypes.Contains(link.MessageType, StringComparer.OrdinalIgnoreCase)));
+            || (link.MessageType is not null && (g.MessageTypes.Contains(link.MessageType, StringComparer.OrdinalIgnoreCase)
+                || g.MessageTypes.Contains(MessageTypeName.WithoutNamespace(link.MessageType), StringComparer.OrdinalIgnoreCase))));
 
     private static string? TypeList(IReadOnlyList<string> types) =>
         types.Count == 0 ? null : string.Join(", ", types.Take(2)) + (types.Count > 2 ? ", ..." : string.Empty);
@@ -262,6 +263,7 @@ public static class MermaidDiagrams
         "kubernetes" => "kubernetes",
         "azure-container-instance" or "azure-container-app" => "aci",
         "azure-function" => "function",
+        "firmware" => "firmware",
         _ => "container",
     };
 

@@ -20,6 +20,7 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         DELETE FROM ServiceLinks WHERE 1 = 1;
         DELETE FROM RepoMeta WHERE 1 = 1;
         DELETE FROM SecretRefs WHERE 1 = 1;
+        DELETE FROM Packages WHERE 1 = 1;
         """;
 
     public async Task SaveAsync(ScanResult result, DateTimeOffset startedAt, DateTimeOffset finishedAt, CancellationToken cancellationToken)
@@ -68,6 +69,9 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         await Run(connection, transaction,
             "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile)",
             result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO Packages (Repo, Direction, Name, Version, SourceFile) VALUES (@Repo, @Direction, @Name, @Version, @SourceFile)",
+            result.Repos.SelectMany(r => r.Packages.Select(x => new { Repo = r.Name, x.Direction, x.Name, x.Version, x.SourceFile })), ct);
         await Run(connection, transaction,
             "INSERT INTO SecretRefs (Repo, Name, Kind, Confidence, Vault, SourceFile) VALUES (@Repo, @Name, @Kind, @Confidence, @Vault, @SourceFile)",
             result.Repos.SelectMany(r => r.SecretRefs.Select(x => new { Repo = r.Name, x.Name, x.Kind, x.Confidence, x.Vault, x.SourceFile })), ct);

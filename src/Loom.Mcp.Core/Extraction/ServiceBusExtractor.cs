@@ -24,30 +24,39 @@ public sealed partial class ServiceBusExtractor : IDiscoveryPlugin
         var found = new HashSet<BusLinkFact>();
         var sources = files.Paths.Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
             && !RepoPathFilter.IsIgnored(p) && !RepoPathFilter.IsTestPath(p));
+        var types = new TypeNameResolver();
+        var massTransit = new List<(string Path, string Text)>();
         foreach (var path in sources)
         {
             var text = files.ReadText(path);
             if (text is not null)
             {
-                AddMassTransit(text, path, found);
+                types.Add(text);
+                massTransit.Add((path, text));
                 AddRawServiceBus(text, path, found);
             }
+        }
+
+        // Only now: a message type's declaration may be in a later file than its consumer.
+        foreach (var (path, text) in massTransit)
+        {
+            AddMassTransit(text, path, types, found);
         }
 
         facts.BusLinks.AddRange(found.OrderBy(b => b.Direction, StringComparer.Ordinal).ThenBy(b => b.MessageType, StringComparer.Ordinal));
     }
 
-    private static void AddMassTransit(string text, string path, HashSet<BusLinkFact> found)
+    private static void AddMassTransit(string text, string path, TypeNameResolver types, HashSet<BusLinkFact> found)
     {
         foreach (Match m in ConsumerRegex().Matches(text).Where(m => IsConcreteType(m.Groups[1].Value)))
         {
-            found.Add(new BusLinkFact("consumes", null, null, m.Groups[1].Value, path));
+            found.Add(new BusLinkFact("consumes", null, null, types.Resolve(m.Groups[1].Value, text), path));
         }
 
         var publishedTypes = PublishedTypes(text).Where(IsConcreteType).ToList();
         foreach (var type in publishedTypes)
         {
-            found.Add(new BusLinkFact("publishes", null, null, type, path));
+            found.Add(new BusLinkFact("publishes", null, null, types.Resolve(type, text), path));
         }
 
         if (publishedTypes.Count == 0 && PublishCallRegex().IsMatch(text))
@@ -58,7 +67,7 @@ public sealed partial class ServiceBusExtractor : IDiscoveryPlugin
         foreach (Match m in EntityNameRegex().Matches(text).Where(m => IsConcreteType(m.Groups["t"].Value)))
         {
             var topic = m.Groups["n"].Success ? m.Groups["n"].Value : null;
-            found.Add(new BusLinkFact("configured", topic, null, m.Groups["t"].Value, path));
+            found.Add(new BusLinkFact("configured", topic, null, types.Resolve(m.Groups["t"].Value, text), path));
         }
     }
 
@@ -81,21 +90,21 @@ public sealed partial class ServiceBusExtractor : IDiscoveryPlugin
     }
 
     // Skips generic type parameters such as T, TEvent and TMessage.
-    private static bool IsConcreteType(string name) => !GenericParameterRegex().IsMatch(name);
+    private static bool IsConcreteType(string name) => !GenericParameterRegex().IsMatch(MessageTypeName.WithoutNamespace(name));
 
-    [GeneratedRegex(@"IConsumer<(\w+)>")]
+    [GeneratedRegex(@"IConsumer<\s*((?:global::)?[\w.]+)\s*>")]
     private static partial Regex ConsumerRegex();
 
-    [GeneratedRegex(@"\.Publish<(\w+)>\(")]
+    [GeneratedRegex(@"\.Publish<\s*((?:global::)?[\w.]+)\s*>\(")]
     private static partial Regex PublishGenericRegex();
 
-    [GeneratedRegex(@"\.Publish\(\s*new\s+(\w+)")]
+    [GeneratedRegex(@"\.Publish\(\s*new\s+((?:global::)?[\w.]+)")]
     private static partial Regex PublishNewRegex();
 
     [GeneratedRegex(@"\b(?:IPublishEndpoint|IBus|IBusControl)\b[^;]*\.Publish\(|_publishEndpoint\.Publish\(|_bus(?:Control)?\.Publish\(")]
     private static partial Regex PublishCallRegex();
 
-    [GeneratedRegex(@"\.Message<(?<t>\w+)>\([^)]*?SetEntityName\(\s*(?:""(?<n>[^""]+)"")?")]
+    [GeneratedRegex(@"\.Message<\s*(?<t>(?:global::)?[\w.]+)\s*>\([^)]*?SetEntityName\(\s*(?:""(?<n>[^""]+)"")?")]
     private static partial Regex EntityNameRegex();
 
     [GeneratedRegex(@"\.CreateSender\(\s*""([^""]+)""")]

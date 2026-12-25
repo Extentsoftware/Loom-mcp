@@ -11,6 +11,7 @@
         <MudSelectItem T="string" Value="@("topic")">If I change this topic…</MudSelectItem>
         <MudSelectItem T="string" Value="@("message")">If I change this message type…</MudSelectItem>
         <MudSelectItem T="string" Value="@("endpoint")">If I change this endpoint route…</MudSelectItem>
+        <MudSelectItem T="string" Value="@("package")">If I change this NuGet package…</MudSelectItem>
         <MudSelectItem T="string" Value="@("trace")">Trace the flow from this repo…</MudSelectItem>
     </MudSelect>
     <MudAutocomplete T="string" Label="Name" Placeholder="@Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:360px" SearchFunc="SearchSuggestionsAsync" CoerceValue="true" MaxItems="30" @bind-Value="_text" @bind-Value:after="RunAsync" />
@@ -94,8 +95,9 @@ else if (_impact is not null)
     {
         "table" => _estate.DbUses.Where(d => d.ObjectType != "database" && !d.ObjectName.StartsWith('(')).Select(d => d.ObjectName),
         "topic" => _estate.BusRows.Select(b => b.Topic).OfType<string>(),
-        "message" => _estate.BusRows.Select(b => b.MessageType).OfType<string>(),
+        "message" => BusMapBuilder.Build(_estate.BusRows).SelectMany(g => g.MessageTypes),
         "endpoint" => _estate.Endpoints.Select(e => e.Route),
+        "package" => _estate.Packages.Where(p => p.Direction != "uses").Select(p => p.Name),
         _ => _estate.Repos,
     }).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Take(1500);
 
@@ -108,6 +110,7 @@ else if (_impact is not null)
         "topic" => "Topic name or part of it",
         "message" => "Message type name",
         "endpoint" => "Route fragment, for example /api/invoices",
+        "package" => "Package name or part of it",
         _ => "Repo name",
     };
 
@@ -115,7 +118,7 @@ else if (_impact is not null)
     {
         _estate = await Reader.GetEstateAsync(CancellationToken.None);
         _repos = _estate.Repos;
-        _kind = KindQuery is "repo" or "table" or "topic" or "message" or "endpoint" or "trace" ? KindQuery : "repo";
+        _kind = KindQuery is "repo" or "table" or "topic" or "message" or "endpoint" or "package" or "trace" ? KindQuery : "repo";
         _text = TextQuery ?? string.Empty;
         await RunAsync();
     }

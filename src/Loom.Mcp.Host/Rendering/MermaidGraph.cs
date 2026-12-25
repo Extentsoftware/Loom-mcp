@@ -64,6 +64,7 @@ internal sealed class MermaidGraph
         sb.Append("  classDef aci fill:#fde7d3,stroke:#d9731e\n");
         sb.Append("  classDef function fill:#dff5e1,stroke:#2e9d4a\n");
         sb.Append("  classDef container fill:#eceff3,stroke:#7a8696\n");
+        sb.Append("  classDef firmware fill:#e3f6f5,stroke:#14878a\n");
         sb.Append("  classDef store fill:#f3e8fd,stroke:#8a4fbf\n");
         return sb.ToString();
     }

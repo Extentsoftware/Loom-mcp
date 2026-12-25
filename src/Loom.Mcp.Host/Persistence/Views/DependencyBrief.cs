@@ -10,4 +10,6 @@ public sealed record DependencyBrief(
     IReadOnlyList<CallerBrief> CalledBy,
     IReadOnlyList<BusMapGroup> BusChannels,
     SharedDatabaseBrief SharedDatabase,
-    int? BusChannelsOmitted = null);
+    int? BusChannelsOmitted = null,
+    IReadOnlyList<PackageLink>? Packages = null,
+    int? PackagesOmitted = null);
