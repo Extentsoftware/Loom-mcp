@@ -120,7 +120,7 @@ else if (_impact is not null)
     protected override async Task OnInitializedAsync()
     {
         _estate = await Reader.GetEstateAsync(CancellationToken.None);
-        _coverage = CoverageNotes.For(await Reader.GetScanStatusAsync(CancellationToken.None), DateTimeOffset.UtcNow);
+        _coverage = CoverageNotes.For(await Reader.GetScanStatusAsync(CancellationToken.None), _estate, DateTimeOffset.UtcNow);
         _repos = _estate.Repos;
         _kind = KindQuery is "repo" or "table" or "topic" or "message" or "endpoint" or "package" or "trace" ? KindQuery : "repo";
         _text = TextQuery ?? string.Empty;

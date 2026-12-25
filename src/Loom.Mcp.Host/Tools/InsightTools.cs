@@ -26,8 +26,9 @@ public static class InsightTools
         [Description("Repo name, table or procedure name, topic or message type name, a route fragment, or a NuGet package name.")] string name,
         CancellationToken cancellationToken = default)
     {
-        var impact = ImpactAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), kind, name);
-        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
+        var estate = await catalogue.GetEstateAsync(cancellationToken);
+        var impact = ImpactAnalyzer.Analyze(estate, kind, name);
+        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), estate, DateTimeOffset.UtcNow);
         return impact with { Notes = [.. impact.Notes, .. coverage] };
     }
 
@@ -46,8 +47,9 @@ public static class InsightTools
             throw new McpException($"The diff is over {MaxDiffLength:N0} characters. Pass it in parts, for example one folder at a time.");
         }
 
-        var report = ChangeAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), repo, diff);
-        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
+        var estate = await catalogue.GetEstateAsync(cancellationToken);
+        var report = ChangeAnalyzer.Analyze(estate, repo, diff);
+        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), estate, DateTimeOffset.UtcNow);
         return await ChangeInsights.WithDeploymentsAsync(report with { Notes = [.. report.Notes, .. coverage] }, pipelines, stage, cancellationToken);
     }
 
@@ -56,8 +58,15 @@ public static class InsightTools
     public static async Task<IReadOnlyList<MessageContract>> GetMessageContractAsync(
         ICatalogueReader catalogue,
         [Description("Message type name, or part of it.")] string message,
-        CancellationToken cancellationToken = default) =>
-        ContractAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), message);
+        CancellationToken cancellationToken = default)
+    {
+        var estate = await catalogue.GetEstateAsync(cancellationToken);
+        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
+        var contracts = ContractAnalyzer.Analyze(estate, message);
+        return contracts.Count == 0
+            ? [new MessageContract(message, [], [], [], [], ["No message of that name was found.", .. coverage])]
+            : [.. contracts.Select(c => c with { Notes = [.. c.Notes, .. coverage] })];
+    }
 
     [McpServerTool(Name = "catalogue_trace_flow", ReadOnly = true)]
     [Description("Follow calls and Service Bus messages from one repo: 'downstream' is what it calls or triggers, 'upstream' what leads to it. Each step gives the channel, whether it is only probable, and the file it was read from.")]
