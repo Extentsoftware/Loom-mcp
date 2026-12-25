@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Loom.Mcp.Core.Analysis;
 using Loom.Mcp.Core.Scanning;
 using Loom.Mcp.Host.Persistence.Views;
 
@@ -10,6 +11,20 @@ public static class CoverageNotes
 {
     private const int FailuresShown = 5;
     private static readonly TimeSpan Stale = TimeSpan.FromDays(2);
+
+    /// <summary>The scan's age and failures, then what was read but could not be tied to anything.</summary>
+    public static IReadOnlyList<string> For(ScanStatus status, EstateData estate, DateTimeOffset now)
+    {
+        var notes = For(status, now).ToList();
+        var urls = estate.Links.Count(l => l.TargetRepo is null);
+        var calls = estate.ClientCalls.Count(c => c.Call.TargetRoute is null);
+        if (urls > 0 || calls > 0)
+        {
+            notes.Add($"Across the catalogue {urls} configured URL(s) point at no known repo (some are outside services) and {calls} client call(s) are not matched to an endpoint, so a caller can be missing.");
+        }
+
+        return notes;
+    }
 
     public static IReadOnlyList<string> For(ScanStatus status, DateTimeOffset now)
     {

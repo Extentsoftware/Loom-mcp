@@ -98,7 +98,8 @@ A link that fits several repos has no target; impact on any of them says so and 
 as certain as the link that picked its target, and probable if part of the base path had to be dropped to match. A shared
 table is matched by name alone, so it is probable. For Service Bus, a link with both ends read from code is certain; one with an end
 named only in configuration is probable. Impact answers end with when the last scan ran and which repos failed, so that
-"nothing found" is not read as "safe". The commit that was scanned is not recorded yet.
+"nothing found" is not read as "safe". The commit that was scanned is not recorded yet, and the
+`find` tools and flow traces do not carry these notes.
 
 ### Deployments inside a repo
 

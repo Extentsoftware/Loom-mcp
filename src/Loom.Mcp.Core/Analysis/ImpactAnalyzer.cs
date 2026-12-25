@@ -67,8 +67,8 @@ public static class ImpactAnalyzer
             .Select(a => $"{a.Package} is built by several repos ({string.Join(", ", a.Repos)}), so its users are not listed.");
         var rivals = data.Links.Where(l => l.TargetRepo is null && l.Candidates is not null && l.Candidates.Split(", ").Contains(repo, StringComparer.OrdinalIgnoreCase))
             .Select(l => $"{l.Repo} may call it: {l.ConfigKey} at {LinkResolution.Evidence(l.SourceFile, l.Line, null)} fits several repos ({l.Candidates}).")
-            .Distinct().Take(UnmatchedShown);
-        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [.. notes, .. rivals, StaticNote]);
+            .Distinct().ToList();
+        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [.. notes, .. Capped(rivals), StaticNote]);
     }
 
     // A repo that uses the package and builds its own passes the change on, so follow those until nothing new is reached.
@@ -149,7 +149,7 @@ public static class ImpactAnalyzer
 
         var notes = new List<string> { "Adding fields is usually safe for consumers; renaming or removing fields breaks them.", StaticNote };
         var types = groups.SelectMany(g => g.MessageTypes).Select(MessageTypeName.WithoutNamespace).Distinct(StringComparer.Ordinal);
-        notes.AddRange(types.SelectMany(t => ContractAnalyzer.Analyze(data, t).Where(c => c.Name == t)).SelectMany(c => c.Differences).Take(UnmatchedShown).Select(d => "Contract: " + d));
+        notes.AddRange(Capped([.. types.SelectMany(t => ContractAnalyzer.Analyze(data, t).Where(c => c.Name == t)).SelectMany(c => c.Differences).Select(d => "Contract: " + d)]));
         return new ImpactResult(topic ? "topic" : "message", name, [.. groups.SelectMany(g => topic ? g.Topics : g.MessageTypes).Distinct(StringComparer.OrdinalIgnoreCase)], Dedupe(items), [], notes);
     }
 
@@ -176,6 +176,10 @@ public static class ImpactAnalyzer
 
     private const int UnmatchedShown = 5;
 
+    // A shortened list says so, or the reader takes it for the whole of it.
+    private static IEnumerable<string> Capped(List<string> notes) =>
+        notes.Count <= UnmatchedShown ? notes : notes.Take(UnmatchedShown).Append($"{notes.Count - UnmatchedShown} more like the above are not shown.");
+
     private static bool Serves(EstateEndpoint endpoint, ClientCallFact call) =>
         endpoint.Repo.Equals(call.TargetRepo, StringComparison.OrdinalIgnoreCase)
         && endpoint.Route.Equals(call.TargetRoute, StringComparison.OrdinalIgnoreCase)
@@ -194,9 +198,9 @@ public static class ImpactAnalyzer
         }
 
         yield return $"{unmatched.Count} client call(s) that may reach here could not be matched to an endpoint.";
-        foreach (var c in unmatched.Take(UnmatchedShown))
+        foreach (var note in Capped([.. unmatched.Select(c => $"Unmatched: {c.Repo} {c.Call.Method} {c.Call.Route ?? "(unknown path)"} at {c.Call.SourceFile}:{c.Call.Line}, because {c.Call.Problem}.")]))
         {
-            yield return $"Unmatched: {c.Repo} {c.Call.Method} {c.Call.Route ?? "(unknown path)"} at {c.Call.SourceFile}:{c.Call.Line}, because {c.Call.Problem}.";
+            yield return note;
         }
     }
 

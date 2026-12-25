@@ -85,6 +85,15 @@ public class LinkEvidenceTests
     }
 
     [Fact]
+    public void A_shortened_list_of_notes_says_how_many_were_left_out()
+    {
+        var links = Enumerable.Range(1, 7).Select(i => new EstateLink($"web{i}", null, "X:BaseUrl", "appsettings.json", i, Candidates: "api, api-two")).ToList();
+
+        ImpactAnalyzer.Analyze(new EstateData(["api"], links, [], [], []), "repo", "api").Notes
+            .Should().Contain("2 more like the above are not shown.");
+    }
+
+    [Fact]
     public void Settings_values_carry_their_line()
     {
         var files = new FakeRepoFiles(new Dictionary<string, string> { ["appsettings.json"] = "{\n  // comment\n  \"List\": [ 1, { \"a\": \"x\" } ],\n  \"Goals\": {\n    \"BaseUrl\": \"http://goals-api\"\n  }\n}" });
@@ -124,6 +133,8 @@ public class LinkEvidenceTests
         notes[0].Should().Contain("10 repo(s)").And.Contain("2026-03-01 06:00 UTC");
         notes[1].Should().Contain("5 days old");
         notes[2].Should().Contain("billing");
+        var estate = new EstateData([], [new EstateLink("web", null, "X:BaseUrl", "appsettings.json")], [], [], []);
+        CoverageNotes.For(status, estate, finished).Should().Contain(n => n.StartsWith("Across the catalogue 1 configured URL(s)", StringComparison.Ordinal));
         CoverageNotes.For(status with { FinishedAt = null }, finished).Should().ContainSingle().Which.Should().Contain("Nothing has been scanned");
     }
 }
