@@ -15,6 +15,7 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         DELETE FROM DeploymentUnits WHERE 1 = 1;
         DELETE FROM UnitLinks WHERE 1 = 1;
         DELETE FROM Endpoints WHERE 1 = 1;
+        DELETE FROM ClientCalls WHERE 1 = 1;
         DELETE FROM DbAccess WHERE 1 = 1;
         DELETE FROM BusLinks WHERE 1 = 1;
         DELETE FROM ServiceLinks WHERE 1 = 1;
@@ -58,8 +59,11 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
             "INSERT INTO UnitLinks (Repo, FromUnit, ToUnit, Protocol, Detail, SourceFile) VALUES (@Repo, @From, @To, @Protocol, @Detail, @SourceFile)",
             result.Repos.SelectMany(r => r.UnitLinks.Select(l => new { Repo = r.Name, l.From, l.To, l.Protocol, l.Detail, l.SourceFile })), ct);
         await Run(connection, transaction,
-            "INSERT INTO Endpoints (Repo, Visibility, Method, Route, SourceFile) VALUES (@Repo, @Visibility, @Method, @Route, @SourceFile)",
-            result.Repos.SelectMany(r => r.Endpoints.Select(e => new { Repo = r.Name, e.Visibility, e.Method, e.Route, e.SourceFile })), ct);
+            "INSERT INTO Endpoints (Repo, Visibility, Method, Route, SourceFile, Line) VALUES (@Repo, @Visibility, @Method, @Route, @SourceFile, @Line)",
+            result.Repos.SelectMany(r => r.Endpoints.Select(e => new { Repo = r.Name, e.Visibility, e.Method, e.Route, e.SourceFile, e.Line })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO ClientCalls (Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence) VALUES (@Repo, @ClientType, @Method, @Route, @ConfigSection, @SourceFile, @Line, @Problem, @TargetRepo, @TargetRoute, @TargetEvidence)",
+            result.Repos.SelectMany(r => r.ClientCalls.Select(c => new { Repo = r.Name, c.ClientType, c.Method, c.Route, c.ConfigSection, c.SourceFile, c.Line, c.Problem, c.TargetRepo, c.TargetRoute, c.TargetEvidence })), ct);
         await Run(connection, transaction,
             "INSERT INTO DbAccess (Repo, ObjectType, ObjectName, Operation, SourceFile) VALUES (@Repo, @ObjectType, @ObjectName, @Operation, @SourceFile)",
             result.Repos.SelectMany(r => r.DbAccess.Select(d => new { Repo = r.Name, d.ObjectType, d.ObjectName, d.Operation, d.SourceFile })), ct);

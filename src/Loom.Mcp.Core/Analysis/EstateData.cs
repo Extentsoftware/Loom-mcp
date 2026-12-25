@@ -7,7 +7,10 @@ public sealed record EstateData(
     IReadOnlyList<BusMapRow> BusRows,
     IReadOnlyList<EstateDbUse> DbUses,
     IReadOnlyList<EstateEndpoint> Endpoints,
-    IReadOnlyList<EstatePackage>? Packages = null)
+    IReadOnlyList<EstatePackage>? Packages = null,
+    IReadOnlyList<EstateClientCall>? ClientCalls = null)
 {
     public IReadOnlyList<EstatePackage> Packages { get; init; } = Packages ?? [];
+
+    public IReadOnlyList<EstateClientCall> ClientCalls { get; init; } = ClientCalls ?? [];
 }

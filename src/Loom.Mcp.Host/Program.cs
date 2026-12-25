@@ -76,6 +76,7 @@ builder.Services.AddSingleton<IFactExtractor, DeploymentUnitExtractor>();
 builder.Services.AddSingleton<IFactExtractor, PlatformIoExtractor>();
 builder.Services.AddSingleton<IFactExtractor, NuGetPackageExtractor>();
 builder.Services.AddSingleton<IFactExtractor, AppSettingsExtractor>();
+builder.Services.AddSingleton<IFactExtractor, HttpClientCallExtractor>();
 builder.Services.AddSingleton<IFactExtractor, FrontendConfigExtractor>();
 builder.Services.AddSingleton<IFactExtractor, ApiEndpointExtractor>();
 builder.Services.AddSingleton<IFactExtractor, DbAccessExtractor>();

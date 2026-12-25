@@ -46,6 +46,7 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
 
         var ordered = repos.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
         ServiceLinkResolver.Resolve(ordered, naming);
+        ClientCallResolver.Resolve(ordered);
         return new ScanResult(ordered, [.. failures.OrderBy(f => f.Repo, StringComparer.OrdinalIgnoreCase)]);
     }
 

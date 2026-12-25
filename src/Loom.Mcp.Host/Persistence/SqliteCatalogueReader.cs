@@ -39,7 +39,9 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var p = new { name };
         var unitRows = await QueryRows(connection, "SELECT Name, Platform, Workload, Root, Evidence, ProjectRoots FROM DeploymentUnits WHERE Repo = @name ORDER BY Root, Name", p, cancellationToken);
         var units = unitRows.Select(r => r.ToUnitFact()).ToList();
-        var endpoints = await Query<EndpointFact>(connection, "SELECT Visibility, Method, Route, SourceFile FROM Endpoints WHERE Repo = @name ORDER BY Route, Method", p, cancellationToken);
+        var endpoints = (await QueryRows(connection, "SELECT Visibility, Method, Route, SourceFile, Line FROM Endpoints WHERE Repo = @name ORDER BY Route, Method", p, cancellationToken))
+            .Select(r => r.ToEndpointFact())
+            .ToList();
         var busLinks = await Query<BusLinkFact>(connection, "SELECT Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks WHERE Repo = @name ORDER BY Direction, Topic, MessageType", p, cancellationToken);
         var serviceLinks = await Query<ServiceLinkFact>(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken);
         var dbRows = (await QueryRows(connection, "SELECT ObjectType, ObjectName, Operation, SourceFile FROM DbAccess WHERE Repo = @name", p, cancellationToken))
@@ -173,7 +175,9 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType FROM BusLinks", null, cancellationToken),
             await Query<EstateDbUse>(connection, "SELECT DISTINCT Repo, ObjectType, ObjectName, Operation FROM DbAccess", null, cancellationToken),
             await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken),
-            await PackagesAsync(connection, cancellationToken));
+            await PackagesAsync(connection, cancellationToken),
+            [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
+                .Select(r => r.ToEstateClientCall())]);
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)
