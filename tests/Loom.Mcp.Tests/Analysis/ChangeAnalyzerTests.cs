@@ -44,9 +44,48 @@ public class ChangeAnalyzerTests
 
         var report = ChangeAnalyzer.Analyze(Data, "shop", diff);
 
-        report.Findings.Select(f => f.What).Should().Contain("Code that changes dbo.Orders changed", "dbo.Orders is dropped or altered", "The publisher of Acme.OrderPlaced changed");
+        report.Findings.Select(f => f.What).Should().Contain("dbo.Orders, or code that changes it, changed", "dbo.Orders: something is dropped or renamed", "The publisher of Acme.OrderPlaced changed");
         report.Findings.Should().Contain(f => f.File == "appsettings.json");
         report.FilesNotCovered.Should().Equal("Helpers.cs");
+    }
+
+    [Theory]
+    [InlineData("-public record OrderPlaced(int Total);\n+public record OrderPlaced(int Total, int? Extra = null);")]
+    [InlineData("-    int Total);\n+    int Total,\n+    int? Extra = null);")]
+    [InlineData("-namespace Acme;\n-    public int Total { get; init; }\n+namespace Acme;\n+public int Total { get; init; }")]
+    public void A_field_that_is_only_moved_or_added_to_is_not_breaking(string body) =>
+        ChangeAnalyzer.Analyze(Data, "shop", Diff("OrderPlaced.cs", body)).Findings.Should().NotContain(f => f.Risk == ChangeAnalyzer.Breaking);
+
+    [Theory]
+    [InlineData("-namespace Acme.Old;\n+namespace Acme.New;", "OrderPlaced: its namespace changed, so MassTransit sees a different message")]
+    [InlineData("-public record OrderPlaced\n+public record OrderMade", "OrderPlaced: the type was renamed or removed")]
+    [InlineData("-    public int Total { get; init; }\n+    public long Total { get; init; }", "OrderPlaced: changed the type of Total")]
+    public void Renames_and_type_changes_are_breaking(string body, string what) =>
+        ChangeAnalyzer.Analyze(Data, "shop", Diff("OrderPlaced.cs", body)).Findings.Should().ContainSingle(f => f.What == what && f.Risk == ChangeAnalyzer.Breaking);
+
+    [Fact]
+    public void A_field_name_shared_by_two_types_names_both()
+    {
+        var data = Data with { MessageFields = [.. Data.MessageFields, new("shop", new MessageFieldFact("Acme.OrderPaid", "Total", "int", true, "OrderPlaced.cs", 9))] };
+
+        ChangeAnalyzer.Analyze(data, "shop", Diff("OrderPlaced.cs", "-    int Total,")).Findings.Should().Contain(f => f.What == "OrderPlaced or OrderPaid: removed or renamed Total");
+    }
+
+    [Theory]
+    [InlineData("+DROP TABLE Orders", true)]
+    [InlineData("+Delete.Table(\"Orders\");", true)]
+    [InlineData("+Rename.Table(\"Orders\").To(\"Sales\");", true)]
+    [InlineData("+EXEC sp_rename 'dbo.Orders', 'Sales'", true)]
+    [InlineData("+Delete.Column(\"Total\").FromTable(\"Orders\");", true)]
+    [InlineData("+ALTER TABLE dbo.Orders\n+    DROP COLUMN Total", true)]
+    [InlineData("+ALTER TABLE dbo.Orders ADD Note nvarchar(50) NULL", false)]
+    [InlineData("+CREATE OR ALTER PROCEDURE dbo.Orders AS SELECT 1", false)]
+    [InlineData("+Create.Table(\"Orders\")\n+Delete.Table(\"Orders\");", false)]
+    public void Only_taking_something_away_from_the_schema_is_breaking(string body, bool breaking)
+    {
+        var finding = ChangeAnalyzer.Analyze(Data, "shop", Diff("Migrations/7.cs", body)).Findings.Should().ContainSingle().Which;
+
+        finding.Risk.Should().Be(breaking ? ChangeAnalyzer.Breaking : ChangeAnalyzer.Review);
     }
 
     [Theory]
