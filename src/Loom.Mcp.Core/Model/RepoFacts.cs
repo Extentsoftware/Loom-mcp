@@ -32,6 +32,8 @@ public sealed class RepoFacts
 
     public List<ServiceLinkFact> ServiceLinks { get; } = [];
 
+    public List<ClientCallFact> ClientCalls { get; } = [];
+
     public List<RepoMetaFact> Meta { get; } = [];
 
     public List<SecretRefFact> SecretRefs { get; } = [];

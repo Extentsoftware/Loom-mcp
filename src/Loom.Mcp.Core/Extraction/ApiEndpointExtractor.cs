@@ -44,11 +44,13 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
             && !RepoPathFilter.IsIgnored(p) && !RepoPathFilter.IsTestPath(p));
         foreach (var path in sources)
         {
-            var text = files.ReadText(path);
-            if (text is null)
+            var raw = files.ReadText(path);
+            if (raw is null)
             {
                 continue;
             }
+
+            var text = SourceText.WithoutComments(raw);
 
             AddControllerEndpoints(text, path, facts);
             AddMinimalApiEndpoints(text, path, facts);
@@ -68,8 +70,16 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
             var body = text[current.Index..end];
             foreach (Match action in HttpAttributeRegex().Matches(body))
             {
-                var route = Combine(classRoute, action.Groups["r"].Value, controller);
-                facts.Endpoints.Add(new EndpointFact(Visibility(route, path, controller), action.Groups["m"].Value.ToUpperInvariant(), route, path));
+                var (attributes, name) = ActionAt(body, action.Index);
+                var own = action.Groups["r"].Value;
+                if (own.Length == 0 && RouteAttributeRegex().Match(attributes) is { Success: true } separate)
+                {
+                    own = separate.Groups[1].Value;
+                }
+
+                var route = Combine(classRoute, own, controller).Replace("[action]", name, StringComparison.OrdinalIgnoreCase);
+                var line = SourceText.LineAt(text, current.Index + action.Index);
+                facts.Endpoints.Add(new EndpointFact(Visibility(route, path, controller), action.Groups["m"].Value.ToUpperInvariant(), route, path, line));
             }
         }
     }
@@ -82,8 +92,42 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
         return matches.Count == 0 ? string.Empty : matches[^1].Groups[1].Value;
     }
 
+    // The attribute lines around one verb attribute, and the name of the method they sit on.
+    private static (string Attributes, string Name) ActionAt(string body, int index)
+    {
+        var start = body.LastIndexOf('\n', index) + 1;
+        while (start > 1)
+        {
+            var previous = body.LastIndexOf('\n', start - 2) + 1;
+            if (!body[previous..start].TrimStart().StartsWith('['))
+            {
+                break;
+            }
+
+            start = previous;
+        }
+
+        var end = start;
+        while (LeadingAttributeRegex().Match(body, end) is { Success: true } attribute)
+        {
+            end += attribute.Length;
+        }
+
+        var method = ActionNameRegex().Match(body, end);
+        var name = method.Success ? method.Groups[1].Value : string.Empty;
+
+        // ASP.NET leaves the Async suffix out of the action name.
+        return (body[start..end], name.EndsWith("Async", StringComparison.Ordinal) && name.Length > 5 ? name[..^5] : name);
+    }
+
     private static string Combine(string classRoute, string actionRoute, string controller)
     {
+        if (actionRoute.StartsWith('/') || actionRoute.StartsWith("~/", StringComparison.Ordinal))
+        {
+            classRoute = string.Empty;
+            actionRoute = actionRoute.TrimStart('~');
+        }
+
         var name = controller.Replace("Controller", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
         var joined = string.Join('/', new[] { classRoute, actionRoute }.Where(s => s.Length > 0).Select(s => s.Trim('/')));
         return "/" + joined.Replace("[controller]", name, StringComparison.OrdinalIgnoreCase);
@@ -94,7 +138,7 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
         foreach (Match match in MinimalApiRegex().Matches(text))
         {
             var route = match.Groups[2].Value;
-            facts.Endpoints.Add(new EndpointFact(Visibility(route, path, string.Empty), match.Groups[1].Value.ToUpperInvariant(), route, path));
+            facts.Endpoints.Add(new EndpointFact(Visibility(route, path, string.Empty), match.Groups[1].Value.ToUpperInvariant(), route, path, SourceText.LineAt(text, match.Index)));
         }
     }
 
@@ -107,7 +151,7 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
             var route = FunctionRouteRegex().Match(args) is { Success: true } r ? "/" + r.Groups[1].Value.Trim('/') : "/(function)";
             foreach (var method in methods.Count == 0 ? ["ANY"] : methods)
             {
-                facts.Endpoints.Add(new EndpointFact(Visibility(route, path, string.Empty), method, route, path));
+                facts.Endpoints.Add(new EndpointFact(Visibility(route, path, string.Empty), method, route, path, SourceText.LineAt(text, trigger.Index)));
             }
         }
     }
@@ -115,10 +159,16 @@ public sealed partial class ApiEndpointExtractor : IDiscoveryPlugin
     private string Visibility(string route, string path, string controller) =>
         new[] { route, path, controller }.Any(s => _internalMarkers.Any(m => s.Contains(m, StringComparison.OrdinalIgnoreCase))) ? "internal" : "external";
 
+    [GeneratedRegex(@"\G\s*\[(?:[^\[\]""]|""(?:\\.|[^""\\])*""|\[[^\[\]]*\])*\]")]
+    private static partial Regex LeadingAttributeRegex();
+
+    [GeneratedRegex(@"\b(?!(?:public|private|protected|internal|static|async|virtual|override|new)\b)(\w+)\s*(?:<[^<>()]*>)?\(")]
+    private static partial Regex ActionNameRegex();
+
     [GeneratedRegex(@"class\s+(\w+Controller)\b")]
     private static partial Regex ControllerClassRegex();
 
-    [GeneratedRegex(@"\[Route\(\s*""([^""]*)""")]
+    [GeneratedRegex(@"[\[,]\s*Route\(\s*""([^""]*)""")]
     private static partial Regex RouteAttributeRegex();
 
     [GeneratedRegex(@"\[Http(?<m>Get|Post|Put|Delete|Patch)(?:\(\s*""(?<r>[^""]*)"")?")]

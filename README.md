@@ -23,6 +23,8 @@ system instead of one repo at a time.
 | Service Bus: publishers, consumers, subscriptions, message types | `appsettings*.json` topics and subscriptions, MassTransit `IConsumer<T>` / `Publish` / `SetEntityName`, raw `ServiceBusSender`/`Processor` |
 | Service-to-service HTTP calls | URLs in `appsettings*.json`, resolved to a repo by chart name, then host, then config section name |
 
+| Client calls to endpoints | requests made by `HttpClient` classes, matched on method and path to an endpoint of the service their typed registration (`AddHttpClient<...>`) is configured for. See "Client calls" below |
+
 Everything is heuristic. A link that cannot be matched, or matches more than one repo, is left unresolved rather than
 guessed. Test projects and `appsettings.Development.json` / `.Local.json` are ignored.
 
@@ -42,7 +44,7 @@ All read-only.
 | `catalogue_get_servicebus_map(text?)` | who publishes and subscribes to a topic or message type |
 | `catalogue_search(text, limit?)` | free text across all of the above |
 | `catalogue_list_systems()` | repos grouped into systems (by name prefix, probable) with links between systems |
-| `catalogue_get_impact(kind, name)` | what is affected if a repo, table, topic, message type or endpoint changes |
+| `catalogue_get_impact(kind, name)` | what is affected if a repo, table, topic, message type, endpoint or package changes. For an endpoint, matched client calls carry file and line |
 | `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream |
 | `catalogue_compare_repos(a, b)` | two repos side by side: shared tables, topics, dependencies, hosting |
 | `catalogue_get_recent_changes(repo?, limit?)` | what changed between scans |
@@ -57,6 +59,16 @@ Message types match on their short name, unless the estate holds that name in tw
 types, and a mention with no namespace joins neither. A namespace is recorded only when the repo's code proves it
 (written out, a `using` alias, or a declaration in the repo that the file can see).
 `probablePublishers` are repos that name a topic only in config but publish elsewhere in code: likely, not proven.
+
+### Client calls
+
+A call is matched only when all three are readable: the path (a literal, constant, interpolated string, concatenation or
+`string.Format`), the configuration section the typed client is registered with, and one repo that section's URL points to.
+`catalogue_get_impact(endpoint, ...)` then names the caller with file and line, and the endpoint's file and line.
+Other calls are kept with the reason they could not be matched, and the answer lists those that might reach the endpoint.
+
+Not read yet: clients registered by name or in another repo (such as a shared client package), paths built by helper
+methods, and a section that holds URLs for several services.
 
 ### Deployments inside a repo
 
@@ -305,7 +317,7 @@ someone edits them: with nothing saved every plugin runs exactly as before.
 | Ownership (`ownership`) | extra CODEOWNERS locations |
 | How to run it (`run-facts`) | extra README command prefixes (go, cargo, mvn...), extra config sections to ignore |
 | Front-end config links (`frontend-config`) | extra config file name prefixes |
-| Deployment units, App settings links, Data stores, Key Vault secrets, Service Bus / MassTransit | switch on or off (turn off Key Vault and Service Bus if you do not use them) |
+| Deployment units, App settings links, HTTP client calls, Data stores, Key Vault secrets, Service Bus / MassTransit | switch on or off (turn off Key Vault and Service Bus if you do not use them) |
 
 Settings are keys such as `Discovery:hosting:Enabled` and `Discovery:db-access:OwnerRepoPrefix`, so they can also come from an environment variable.
 Lists take one value per line, and patterns are checked when saved. The panel **Try a discovery plugin on a repository** runs

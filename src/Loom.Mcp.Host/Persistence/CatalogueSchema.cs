@@ -26,7 +26,11 @@ public static class CatalogueSchema
             Detail TEXT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS Endpoints (
             Repo TEXT NOT NULL COLLATE NOCASE, Visibility TEXT NOT NULL, Method TEXT NOT NULL,
-            Route TEXT NOT NULL, SourceFile TEXT NOT NULL);
+            Route TEXT NOT NULL, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS ClientCalls (
+            Repo TEXT NOT NULL COLLATE NOCASE, ClientType TEXT NOT NULL, Method TEXT NOT NULL, Route TEXT NULL,
+            ConfigSection TEXT NULL, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL, Problem TEXT NULL,
+            TargetRepo TEXT NULL COLLATE NOCASE, TargetRoute TEXT NULL, TargetEvidence TEXT NULL);
         CREATE TABLE IF NOT EXISTS DbAccess (
             Repo TEXT NOT NULL COLLATE NOCASE, ObjectType TEXT NOT NULL, ObjectName TEXT NOT NULL COLLATE NOCASE,
             Operation TEXT NOT NULL, SourceFile TEXT NOT NULL);
@@ -59,6 +63,7 @@ public static class CatalogueSchema
         CREATE INDEX IF NOT EXISTS IX_DeploymentUnits_Repo ON DeploymentUnits (Repo);
         CREATE INDEX IF NOT EXISTS IX_UnitLinks_Repo ON UnitLinks (Repo);
         CREATE INDEX IF NOT EXISTS IX_Endpoints_Repo ON Endpoints (Repo);
+        CREATE INDEX IF NOT EXISTS IX_ClientCalls_Repo ON ClientCalls (Repo);
         CREATE INDEX IF NOT EXISTS IX_DbAccess_Repo ON DbAccess (Repo);
         CREATE INDEX IF NOT EXISTS IX_BusLinks_Repo ON BusLinks (Repo);
         CREATE INDEX IF NOT EXISTS IX_ServiceLinks_Repo ON ServiceLinks (Repo);

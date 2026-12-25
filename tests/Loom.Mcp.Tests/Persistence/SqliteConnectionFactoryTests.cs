@@ -1,5 +1,6 @@
 using Loom.Mcp.Host.Options;
 using Loom.Mcp.Host.Persistence;
+using Dapper;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 
@@ -37,6 +38,24 @@ public sealed class SqliteConnectionFactoryTests : IDisposable
             SqliteConnection.ClearAllPools();
             File.Delete(name);
         }
+    }
+
+    [Fact]
+    public async Task A_database_from_an_earlier_version_gains_the_endpoint_line_column()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_folder);
+        var factory = new SqliteConnectionFactory(Microsoft.Extensions.Options.Options.Create(new CatalogueOptions { DatabasePath = Path.Combine(_folder, "old.db") }));
+        await using (var old = await factory.OpenAsync(ct))
+        {
+            await old.ExecuteAsync("CREATE TABLE Endpoints (Repo TEXT NOT NULL, Visibility TEXT NOT NULL, Method TEXT NOT NULL, Route TEXT NOT NULL, SourceFile TEXT NOT NULL); INSERT INTO Endpoints VALUES ('a', 'external', 'GET', '/x', 'X.cs')");
+        }
+
+        await factory.InitialiseAsync(ct);
+        await factory.InitialiseAsync(ct);
+
+        await using var connection = await factory.OpenAsync(ct);
+        (await connection.ExecuteScalarAsync<long>("SELECT Line FROM Endpoints")).Should().Be(0);
     }
 
     public void Dispose()

@@ -142,11 +142,49 @@ public static class ImpactAnalyzer
         var endpoints = data.Endpoints.Where(e => e.Route.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
         var direct = endpoints.Select(e => new ImpactItem(e.Repo, $"exposes {e.Method} {e.Route}", e.Visibility)).DistinctBy(i => (i.Repo, i.Relationship)).ToList();
         var owners = endpoints.Select(e => e.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var indirect = data.Links.Where(l => l.TargetRepo is not null && owners.Contains(l.TargetRepo)).DistinctBy(l => (l.Repo, l.TargetRepo))
+        var called = data.ClientCalls.Where(c => c.Call.TargetRoute is not null && endpoints.Any(e => Serves(e, c.Call))).ToList();
+        direct.AddRange(called.Select(c => new ImpactItem(c.Repo, $"calls {c.Call.Method} {c.Call.TargetRoute}",
+            $"{c.Call.SourceFile}:{c.Call.Line} ({c.Call.ClientType}, configured by {c.Call.ConfigSection}) reaches {c.Call.TargetRepo} {c.Call.TargetEvidence}")));
+        var callers = called.Select(c => (c.Repo, c.Call.TargetRepo!)).ToHashSet();
+        var indirect = data.Links.Where(l => l.TargetRepo is not null && owners.Contains(l.TargetRepo) && !callers.Contains((l.Repo, l.TargetRepo))).DistinctBy(l => (l.Repo, l.TargetRepo))
             .Select(l => new ImpactItem(l.Repo, $"calls {l.TargetRepo} (may use this route)", l.ConfigKey)).ToList();
-        var notes = new List<string> { "A caller is linked to the repo, not to a single route, so the callers listed may not use this endpoint.", StaticNote };
+        var notes = new List<string>
+        {
+            "A caller given with a file and line was matched to the route. A caller shown only as calling the repo may or may not use it.",
+        };
+        notes.AddRange(Unmatched(data, endpoints, owners));
+        notes.Add(StaticNote);
         return new ImpactResult("endpoint", text, [.. endpoints.Select(e => e.Route).Distinct(StringComparer.OrdinalIgnoreCase).Take(20)], direct, indirect, notes);
     }
+
+    private const int UnmatchedShown = 5;
+
+    private static bool Serves(EstateEndpoint endpoint, ClientCallFact call) =>
+        endpoint.Repo.Equals(call.TargetRepo, StringComparison.OrdinalIgnoreCase)
+        && endpoint.Route.Equals(call.TargetRoute, StringComparison.OrdinalIgnoreCase)
+        && (endpoint.Method == call.Method || endpoint.Method == "ANY");
+
+    // Calls that might reach these endpoints but could not be matched: to an owning repo, or with the same path to nowhere known.
+    private static IEnumerable<string> Unmatched(EstateData data, List<EstateEndpoint> endpoints, HashSet<string> owners)
+    {
+        var shapes = endpoints.Select(e => Shape(e.Route)).ToHashSet(StringComparer.Ordinal);
+        var unmatched = data.ClientCalls.Where(c => c.Call.TargetRoute is null && (c.Call.TargetRepo is null
+            ? c.Call.Route is not null && shapes.Contains(Shape(c.Call.Route))
+            : owners.Contains(c.Call.TargetRepo))).ToList();
+        if (unmatched.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return $"{unmatched.Count} client call(s) that may reach here could not be matched to an endpoint.";
+        foreach (var c in unmatched.Take(UnmatchedShown))
+        {
+            yield return $"Unmatched: {c.Repo} {c.Call.Method} {c.Call.Route ?? "(unknown path)"} at {c.Call.SourceFile}:{c.Call.Line}, because {c.Call.Problem}.";
+        }
+    }
+
+    private static string Shape(string route) =>
+        string.Join('/', RouteTemplate.Segments(route).Select(s => s.StartsWith('{') ? RouteTemplate.Parameter : s));
 
     private static List<ImpactItem> Dedupe(IEnumerable<ImpactItem> items) => [.. items.DistinctBy(i => (i.Repo, i.Relationship, i.Detail))];
 }

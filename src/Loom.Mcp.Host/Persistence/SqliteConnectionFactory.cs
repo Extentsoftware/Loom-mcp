@@ -15,7 +15,13 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
     }.ToString();
 
     // Columns a database made by an earlier version does not have yet.
-    private static readonly string[] AddedRepoColumns = ["ReadmeText", "SourceId", "ShortName"];
+    private static readonly (string Table, string Column, string Type)[] AddedColumns =
+    [
+        ("Repos", "ReadmeText", "TEXT NULL"),
+        ("Repos", "SourceId", "TEXT NULL"),
+        ("Repos", "ShortName", "TEXT NULL"),
+        ("Endpoints", "Line", "INTEGER NOT NULL DEFAULT 0"),
+    ];
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
@@ -35,10 +41,14 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
 
         await using var connection = await OpenAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(CatalogueSchema.CreateAll, cancellationToken: cancellationToken));
-        var columns = await connection.QueryAsync<string>(new CommandDefinition("SELECT name FROM pragma_table_info('Repos')", cancellationToken: cancellationToken));
-        foreach (var column in AddedRepoColumns.Where(c => !columns.Contains(c, StringComparer.OrdinalIgnoreCase)))
+        foreach (var (table, column, type) in AddedColumns)
         {
-            await connection.ExecuteAsync(new CommandDefinition($"ALTER TABLE Repos ADD COLUMN {column} TEXT NULL", cancellationToken: cancellationToken));
+            var found = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                "SELECT COUNT(*) FROM pragma_table_info(@table) WHERE name = @column COLLATE NOCASE", new { table, column }, cancellationToken: cancellationToken));
+            if (found == 0)
+            {
+                await connection.ExecuteAsync(new CommandDefinition($"ALTER TABLE {table} ADD COLUMN {column} {type}", cancellationToken: cancellationToken));
+            }
         }
     }
 }

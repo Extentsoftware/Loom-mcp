@@ -207,6 +207,21 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Client_calls_and_endpoint_lines_are_stored_and_read_back()
+    {
+        var api = new RepoFacts { Name = "api" };
+        api.Endpoints.Add(new EndpointFact("external", "GET", "/goals", "Api/GoalsController.cs", 12));
+        var web = new RepoFacts { Name = "web" };
+        var call = new ClientCallFact("GoalsClient", "GET", "goals", "GoalsApi", "Web/GoalsClient.cs", 3, null, "api", "/goals", "Api/GoalsController.cs:12");
+        web.ClientCalls.Add(call);
+        await SaveAsync(new ScanResult([api, web], []));
+        var ct = TestContext.Current.CancellationToken;
+
+        (await _reader.GetRepoAsync("api", ct))!.Endpoints.Should().ContainSingle().Which.Line.Should().Be(12);
+        (await _reader.GetEstateAsync(ct)).ClientCalls.Should().ContainSingle().Which.Call.Should().Be(call);
+    }
+
+    [Fact]
     public async Task A_repo_can_be_viewed_for_one_deployment_only()
     {
         var repo = new RepoFacts { Name = "shop-search" };

@@ -17,7 +17,7 @@ public static class InsightTools
         SystemGrouper.Group(await catalogue.GetEstateAsync(cancellationToken), naming);
 
     [McpServerTool(Name = "catalogue_get_impact", ReadOnly = true)]
-    [Description("What is affected if something changes. kind is repo, table, topic, message, endpoint or package. Repo: users of the NuGet packages it builds (and theirs in turn), HTTP callers, consumers of its messages, repos sharing tables it writes, and their callers. Table or procedure: owner, writers, readers. Topic or message: publishers and consumers. Endpoint route fragment: the repo exposing it and its callers. NuGet package name: who builds and uses it. Notes say what static analysis cannot see.")]
+    [Description("What is affected if something changes. kind is repo, table, topic, message, endpoint or package. Repo: users of the NuGet packages it builds (and theirs in turn), HTTP callers, consumers of its messages, repos sharing tables it writes, and their callers. Table or procedure: owner, writers, readers. Topic or message: publishers and consumers. Endpoint route fragment: the repo exposing it, the client calls matched to it (with file and line), other callers of the repo, and calls that could not be matched. NuGet package name: who builds and uses it. Notes say what static analysis cannot see.")]
     public static async Task<ImpactResult> GetImpactAsync(
         ICatalogueReader catalogue,
         [Description("One of: repo, table, topic, message, endpoint, package.")] string kind,
