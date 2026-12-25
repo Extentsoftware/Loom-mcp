@@ -50,6 +50,22 @@ public class MessageContractTests
         facts.MessageFields.Should().HaveCount(6);
     }
 
+    [Fact]
+    public void Stacked_attributes_are_not_part_of_the_type() =>
+        Extract("shop", "public record FooEvent([Required][MaxLength(5)] string Name);").MessageFields.Should().ContainSingle().Which.FieldType.Should().Be("string");
+
+    [Theory]
+    [InlineData("List<My.Ns.Item>", "List<Item>", 0)]
+    [InlineData("List<Ns.A>", "HashSet<Ns.A>", 1)]
+    public void Namespaces_inside_generic_types_do_not_count_as_a_difference(string published, string consumed, int differences)
+    {
+        var data = Estate(
+            $"namespace Acme;\npublic record OrderPlaced({published} Items);\nclass P {{ Task Go(IPublishEndpoint bus) => bus.Publish<OrderPlaced>(null); }}",
+            $"namespace Acme;\npublic record OrderPlaced({consumed} Items);\nclass C : IConsumer<OrderPlaced> {{ }}");
+
+        ContractAnalyzer.Analyze(data, "OrderPlaced").Single().Differences.Should().HaveCount(differences);
+    }
+
     [Theory]
     [InlineData("public record OrderEvent(string A")]
     [InlineData("public class OrderEvent {")]

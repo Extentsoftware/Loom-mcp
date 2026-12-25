@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Loom.Mcp.Core.Model;
 
 namespace Loom.Mcp.Core.Analysis;
@@ -6,7 +7,7 @@ namespace Loom.Mcp.Core.Analysis;
 /// Compares what publishers and consumers declare for the same message. Repos are tied to a message by its name, so every
 /// difference is something to check, not proof of a fault.
 /// </summary>
-public static class ContractAnalyzer
+public static partial class ContractAnalyzer
 {
     private const string Publishes = "publishes";
     private const string Consumes = "consumes";
@@ -80,7 +81,10 @@ public static class ContractAnalyzer
     }
 
     // Nullability is reported on its own, and a qualified type name is the same type as a short one.
-    private static string Plain(string type) => MessageTypeName.WithoutNamespace(type.TrimEnd('?'));
+    private static string Plain(string type) => QualifierRegex().Replace(type.TrimEnd('?'), string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal);
+
+    [GeneratedRegex(@"(?:global::)?(?:\b\w+\.)+(?=\w)")]
+    private static partial Regex QualifierRegex();
 
     private static List<string> Notes(List<string> publishers, List<string> consumers, List<ContractDeclaration> declarations)
     {
