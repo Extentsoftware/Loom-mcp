@@ -37,6 +37,9 @@ public static class CatalogueSchema
         CREATE TABLE IF NOT EXISTS BusLinks (
             Repo TEXT NOT NULL COLLATE NOCASE, Direction TEXT NOT NULL, Topic TEXT NULL COLLATE NOCASE,
             Subscription TEXT NULL, MessageType TEXT NULL, SourceFile TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS MessageFields (
+            Repo TEXT NOT NULL COLLATE NOCASE, MessageType TEXT NOT NULL, Field TEXT NOT NULL, FieldType TEXT NOT NULL,
+            Required INTEGER NOT NULL, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS ServiceLinks (
             Repo TEXT NOT NULL COLLATE NOCASE, ConfigKey TEXT NOT NULL, Url TEXT NOT NULL,
             TargetRepo TEXT NULL COLLATE NOCASE, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL DEFAULT 0,
@@ -67,6 +70,7 @@ public static class CatalogueSchema
         CREATE INDEX IF NOT EXISTS IX_ClientCalls_Repo ON ClientCalls (Repo);
         CREATE INDEX IF NOT EXISTS IX_DbAccess_Repo ON DbAccess (Repo);
         CREATE INDEX IF NOT EXISTS IX_BusLinks_Repo ON BusLinks (Repo);
+        CREATE INDEX IF NOT EXISTS IX_MessageFields_Repo ON MessageFields (Repo);
         CREATE INDEX IF NOT EXISTS IX_ServiceLinks_Repo ON ServiceLinks (Repo);
         CREATE INDEX IF NOT EXISTS IX_RepoMeta_Repo ON RepoMeta (Repo);
         CREATE INDEX IF NOT EXISTS IX_Packages_Repo ON Packages (Repo);

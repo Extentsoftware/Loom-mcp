@@ -41,6 +41,7 @@ All read-only.
 | `catalogue_find_endpoints(text?, visibility?, repo?, limit?)` | which repo exposes a route |
 | `catalogue_find_database_usage(text?, repo?, limit?)` | which repos touch a table or procedure |
 | `catalogue_find_secret_usage(text?, repo?, limit?)` | which Key Vault secret names repos ask for (never values), how each was found and how sure we are |
+| `catalogue_get_message_contract(message)` | the fields each repo declares for a message, and where a publisher's copy differs from a consumer's |
 | `catalogue_get_servicebus_map(text?)` | who publishes and subscribes to a topic or message type |
 | `catalogue_search(text, limit?)` | free text across all of the above |
 | `catalogue_list_systems()` | repos grouped into systems (by name prefix, probable) with links between systems |
@@ -59,6 +60,12 @@ Message types match on their short name, unless the estate holds that name in tw
 types, and a mention with no namespace joins neither. A namespace is recorded only when the repo's code proves it
 (written out, a `using` alias, or a declaration in the repo that the file can see).
 `probablePublishers` are repos that name a topic only in config but publish elsewhere in code: likely, not proven.
+
+### Message contracts
+
+Fields are read from records and public properties of types that the bus code uses or whose names end in Event, Command or
+Message. A consumer is compared with a publisher only where each has its own copy of the type; a type from a shared package is
+not compared. Inherited fields and serialiser settings are not read, so treat a difference as something to check.
 
 ### Client calls
 

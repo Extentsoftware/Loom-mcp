@@ -243,6 +243,17 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Message_fields_survive_storage()
+    {
+        var repo = new RepoFacts { Name = "shop" };
+        var field = new MessageFieldFact("Acme.OrderPlaced", "Total", "int", true, "Order.cs", 3);
+        repo.MessageFields.Add(field);
+        await SaveAsync(new ScanResult([repo], []));
+
+        (await _reader.GetEstateAsync(TestContext.Current.CancellationToken)).MessageFields.Should().Equal(new EstateMessageField("shop", field));
+    }
+
+    [Fact]
     public async Task A_repo_can_be_viewed_for_one_deployment_only()
     {
         var repo = new RepoFacts { Name = "shop-search" };
