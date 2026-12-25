@@ -28,7 +28,7 @@ public sealed partial class ServiceBusExtractor : IDiscoveryPlugin
         var massTransit = new List<(string Path, string Text)>();
         foreach (var path in sources)
         {
-            var text = files.ReadText(path);
+            var text = files.ReadText(path) is { } source ? SourceText.WithoutComments(source) : null;
             if (text is not null)
             {
                 types.Add(text);

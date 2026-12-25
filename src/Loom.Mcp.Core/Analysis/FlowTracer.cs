@@ -1,3 +1,5 @@
+using Loom.Mcp.Core.Model;
+
 namespace Loom.Mcp.Core.Analysis;
 
 /// <summary>Follows calls and messages outwards (or inwards) from a repo, breadth first, so a newcomer can see a whole flow.</summary>
@@ -37,15 +39,18 @@ public static class FlowTracer
     private static List<FlowStep> Edges(EstateData data)
     {
         var edges = data.Links.Where(l => l.TargetRepo is not null && !l.TargetRepo.Equals(l.Repo, StringComparison.OrdinalIgnoreCase))
-            .DistinctBy(l => (l.Repo, l.TargetRepo)).Select(l => new FlowStep(0, l.Repo, l.TargetRepo!, "HTTP", l.ConfigKey, false)).ToList();
+            .OrderBy(l => l.Confidence == LinkResolution.Probable ? 1 : 0)
+            .DistinctBy(l => (l.Repo, l.TargetRepo))
+            .Select(l => new FlowStep(0, l.Repo, l.TargetRepo!, "HTTP", l.ConfigKey, l.Confidence == LinkResolution.Probable, LinkResolution.Evidence(l.SourceFile, l.Line, l.ResolvedBy))).ToList();
         foreach (var channel in BusMapBuilder.Build(data.BusRows))
         {
             var label = string.Join(" / ", channel.Topics.Concat(channel.MessageTypes).Take(2));
-            var publishers = channel.Publishers.Select(p => (p.Repo, Probable: false)).Concat(channel.ProbablePublishers.Select(p => (p.Repo, Probable: true)));
-            foreach (var (publisher, probable) in publishers)
+            var publishers = channel.Publishers.Select(p => (p.Repo, Probable: false, p.Evidence)).Concat(channel.ProbablePublishers.Select(p => (p.Repo, Probable: true, p.Evidence)));
+            foreach (var (publisher, probable, evidence) in publishers)
             {
                 edges.AddRange(channel.Consumers.Where(c => !c.Repo.Equals(publisher, StringComparison.OrdinalIgnoreCase))
-                    .Select(c => new FlowStep(0, publisher, c.Repo, "Service Bus", label, probable)));
+                    .Select(c => new FlowStep(0, publisher, c.Repo, "Service Bus", label,
+                        probable || LinkResolution.Weakest(LinkResolution.ConfidenceOfFile(evidence), LinkResolution.ConfidenceOfFile(c.Evidence)) == LinkResolution.Probable, evidence)));
             }
         }
 

@@ -1,3 +1,4 @@
+using Loom.Mcp.Core.Analysis;
 using Loom.Mcp.Core.Model;
 using Loom.Mcp.Core.Scanning;
 using Loom.Mcp.Host.Options;
@@ -219,6 +220,26 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
 
         (await _reader.GetRepoAsync("api", ct))!.Endpoints.Should().ContainSingle().Which.Line.Should().Be(12);
         (await _reader.GetEstateAsync(ct)).ClientCalls.Should().ContainSingle().Which.Call.Should().Be(call);
+    }
+
+    [Fact]
+    public async Task How_each_link_was_matched_survives_storage()
+    {
+        var web = new RepoFacts { Name = "web" };
+        var placed = new ServiceLinkFact("Goals:BaseUrl", "http://goals", "api", "appsettings.json", 4, LinkResolution.SectionName);
+        var unplaced = new ServiceLinkFact("Shop:BaseUrl", "http://localhost", null, "appsettings.json", 7, Candidates: "shop-api, shop-web");
+        web.ServiceLinks.AddRange([placed, unplaced]);
+        web.DbAccess.Add(new DbAccessFact("table", "dbo.Goals", "read", "appsettings.json"));
+        web.DbAccess.Add(new DbAccessFact("table", "dbo.Goals", "read", "Data/Goals.cs"));
+        await SaveAsync(new ScanResult([new RepoFacts { Name = "api" }, web], []));
+        var ct = TestContext.Current.CancellationToken;
+
+        var estate = await _reader.GetEstateAsync(ct);
+
+        (await _reader.GetRepoAsync("web", ct))!.ServiceLinks.Should().Equal(placed, unplaced);
+        estate.Links.Should().Contain(new EstateLink("web", "api", "Goals:BaseUrl", "appsettings.json", 4, LinkResolution.SectionName));
+        estate.DbUses.Should().ContainSingle().Which.SourceFile.Should().Be("Data/Goals.cs", "code is better proof than configuration");
+        (await _reader.GetDependenciesAsync("api", ct))!.CalledBy.Should().ContainSingle().Which.Line.Should().Be(4);
     }
 
     [Fact]

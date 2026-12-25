@@ -46,7 +46,9 @@ public static partial class ClientCallResolver
             return call with { Problem = call.Problem ?? why };
         }
 
-        return call.Route is null ? call with { TargetRepo = target.Name } : Match(call, call.Route, links[0].Url, target);
+        var confidence = links.All(l => l.Confidence == LinkResolution.Certain) ? LinkResolution.Certain : LinkResolution.Probable;
+        var placed = call with { TargetConfidence = confidence };
+        return call.Route is null ? placed with { TargetRepo = target.Name } : Match(placed, call.Route, links[0].Url, target);
     }
 
     private static ClientCallFact Match(ClientCallFact call, string route, string baseUrl, RepoFacts target)
@@ -56,8 +58,9 @@ public static partial class ClientCallResolver
         // A path without a leading slash is added to the path of the base address. A gateway may strip the front of that
         // path, so try all of it first and then drop one part at a time.
         var prefix = route.StartsWith('/') ? [] : BasePathRegex().Match(baseUrl).Groups[1].Value.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var path in Enumerable.Range(0, prefix.Length + 1).Select(skip => string.Join('/', prefix.Skip(skip).Append(route))))
+        for (var skip = 0; skip <= prefix.Length; skip++)
         {
+            var path = string.Join('/', prefix.Skip(skip).Append(route));
             var segments = RouteTemplate.Segments(path);
             var scored = candidates.Select(e => (Endpoint: e, Score: RouteTemplate.Score(segments, RouteTemplate.Segments(e.Route))))
                 .Where(x => x.Score is not null).ToList();
@@ -80,7 +83,9 @@ public static partial class ClientCallResolver
             }
 
             var evidence = string.Join("; ", best.Select(e => $"{e.SourceFile}:{e.Line}").Distinct(StringComparer.OrdinalIgnoreCase));
-            return call with { TargetRepo = target.Name, TargetRoute = routes[0], TargetEvidence = evidence };
+            // Dropping part of the base path assumes a gateway strips it, which nothing here proves.
+            var confidence = skip == 0 ? call.TargetConfidence : LinkResolution.Probable;
+            return call with { TargetRepo = target.Name, TargetRoute = routes[0], TargetEvidence = evidence, TargetConfidence = confidence };
         }
 
         return call with { TargetRepo = target.Name, Problem = $"no {call.Method} endpoint in {target.Name} has this path" };

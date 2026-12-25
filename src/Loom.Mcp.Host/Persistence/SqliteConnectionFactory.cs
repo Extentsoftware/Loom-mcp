@@ -21,6 +21,10 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
         ("Repos", "SourceId", "TEXT NULL"),
         ("Repos", "ShortName", "TEXT NULL"),
         ("Endpoints", "Line", "INTEGER NOT NULL DEFAULT 0"),
+        ("ServiceLinks", "Line", "INTEGER NOT NULL DEFAULT 0"),
+        ("ServiceLinks", "ResolvedBy", "TEXT NULL"),
+        ("ServiceLinks", "Candidates", "TEXT NULL"),
+        ("ClientCalls", "TargetConfidence", "TEXT NULL"),
     ];
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)

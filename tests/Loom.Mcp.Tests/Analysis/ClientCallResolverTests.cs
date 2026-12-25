@@ -33,6 +33,25 @@ public class ClientCallResolverTests
     }
 
     [Fact]
+    public void A_call_is_only_as_certain_as_the_link_that_picked_its_target() =>
+        Resolve(Call("api/goals"), routes: "/api/goals").TargetConfidence.Should().Be(LinkResolution.Probable);
+
+    [Fact]
+    public void Dropping_part_of_the_base_path_to_match_is_not_proof()
+    {
+        var caller = new RepoFacts { Name = "seeder" };
+        caller.ServiceLinks.Add(new ServiceLinkFact("SupplierApiConfiguration:BaseUrl", "http://supplier-api/v2", "supplier-api", "appsettings.json", 1, LinkResolution.ServiceName));
+        caller.ClientCalls.Add(Call("goals"));
+        var target = new RepoFacts { Name = "supplier-api" };
+        target.Endpoints.Add(new EndpointFact("internal", "GET", "/goals", "C.cs", 1));
+
+        ClientCallResolver.Resolve([caller, target]);
+
+        caller.ClientCalls[0].TargetRoute.Should().Be("/goals");
+        caller.ClientCalls[0].TargetConfidence.Should().Be(LinkResolution.Probable);
+    }
+
+    [Fact]
     public void Prefers_the_route_with_the_most_fixed_parts()
     {
         Resolve(Call("api/goals/latest"), routes: ["/api/goals/{id}", "/api/goals/latest"]).TargetRoute.Should().Be("/api/goals/latest");
@@ -76,7 +95,7 @@ public class ClientCallResolverTests
 
         var impact = ImpactAnalyzer.Analyze(estate, "endpoint", "api/goals");
 
-        impact.Direct.Should().Contain(i => i.Repo == "seeder" && i.Relationship == "calls GET /api/goals" && i.Detail.Contains("Client.cs:7", StringComparison.Ordinal));
+        impact.Direct.Should().Contain(i => i.Repo == "seeder" && i.Relationship == "calls GET /api/goals" && i.Evidence == "Client.cs:7");
         impact.Indirect.Should().BeEmpty();
         impact.Notes.Should().Contain(n => n.StartsWith("Unmatched: seeder GET (unknown path) at Client.cs:7", StringComparison.Ordinal));
     }

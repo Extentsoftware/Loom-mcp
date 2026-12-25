@@ -29,33 +29,38 @@ public static class ImpactAnalyzer
         }
 
         var direct = new List<ImpactItem>();
-        foreach (var link in data.Links.Where(l => string.Equals(l.TargetRepo, repo, StringComparison.OrdinalIgnoreCase)).DistinctBy(l => l.Repo))
+        foreach (var link in BestFirst(data.Links.Where(l => string.Equals(l.TargetRepo, repo, StringComparison.OrdinalIgnoreCase))).DistinctBy(l => l.Repo))
         {
-            direct.Add(new ImpactItem(link.Repo, "calls it over HTTP", link.ConfigKey));
+            direct.Add(Http(link, "calls it over HTTP"));
         }
 
         foreach (var channel in BusMapBuilder.Build(data.BusRows).Where(c => c.Publishers.Concat(c.ProbablePublishers).Any(p => p.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase))))
         {
             var label = string.Join(" / ", channel.Topics.Concat(channel.MessageTypes).Take(2));
+            var proven = channel.Publishers.Any(p => p.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase) && LinkResolution.ConfidenceOfFile(p.Evidence) == LinkResolution.Certain);
             direct.AddRange(channel.Consumers.Where(c => !c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase))
-                .Select(c => new ImpactItem(c.Repo, "consumes a message it publishes", label)));
+                .Select(c => Bus(c, "consumes a message it publishes", label))
+                .Select(i => proven ? i : i with { Confidence = LinkResolution.Probable }));
         }
 
         var written = data.DbUses.Where(d => d.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase) && d.Operation is "write" or "exec" && d.ObjectType != "database" && !d.ObjectName.StartsWith('(')).Select(d => d.ObjectName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         direct.AddRange(data.DbUses.Where(d => written.Contains(d.ObjectName) && !d.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)).DistinctBy(d => (d.Repo, d.ObjectName))
-            .Select(d => new ImpactItem(d.Repo, $"{d.Operation}s a table/procedure it writes", d.ObjectName)));
+            .Select(d => new ImpactItem(d.Repo, $"{d.Operation}s a table/procedure it writes", d.ObjectName, LinkResolution.Probable, d.SourceFile)));
 
         var packageLinks = PackageLinkResolver.Resolve(data.Packages);
         direct.AddRange(packageLinks.Where(l => l.Publisher.Equals(repo, StringComparison.OrdinalIgnoreCase))
             .Select(l => new ImpactItem(l.Consumer, l.Probable ? "uses a NuGet package it probably builds" : "uses a NuGet package it builds", Label(l.Package, l.Version))));
 
         var directRepos = direct.Select(d => d.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var indirect = data.Links.Where(l => l.TargetRepo is not null && directRepos.Contains(l.TargetRepo) && !directRepos.Contains(l.Repo) && !l.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase))
-            .DistinctBy(l => l.Repo).Select(l => new ImpactItem(l.Repo, "calls " + l.TargetRepo, l.ConfigKey)).ToList();
+        var indirect = BestFirst(data.Links.Where(l => l.TargetRepo is not null && directRepos.Contains(l.TargetRepo) && !directRepos.Contains(l.Repo) && !l.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)))
+            .DistinctBy(l => l.Repo).Select(l => Http(l, "calls " + l.TargetRepo)).ToList();
         indirect.AddRange(Downstream(packageLinks, repo, directRepos));
         var notes = PackageLinkResolver.Ambiguous(data.Packages).Where(a => a.Repos.Contains(repo, StringComparer.OrdinalIgnoreCase))
             .Select(a => $"{a.Package} is built by several repos ({string.Join(", ", a.Repos)}), so its users are not listed.");
-        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [.. notes, StaticNote]);
+        var rivals = data.Links.Where(l => l.TargetRepo is null && l.Candidates is not null && l.Candidates.Split(", ").Contains(repo, StringComparer.OrdinalIgnoreCase))
+            .Select(l => $"{l.Repo} may call it: {l.ConfigKey} at {LinkResolution.Evidence(l.SourceFile, l.Line, null)} fits several repos ({l.Candidates}).")
+            .Distinct().Take(UnmatchedShown);
+        return new ImpactResult("repo", repo, [repo], Dedupe(direct), indirect, [.. notes, .. rivals, StaticNote]);
     }
 
     // A repo that uses the package and builds its own passes the change on, so follow those until nothing new is reached.
@@ -107,7 +112,8 @@ public static class ImpactAnalyzer
 
         var items = uses.DistinctBy(d => (d.Repo, d.ObjectName, d.Operation))
             .OrderBy(d => d.Operation == "owns" ? 0 : d.Operation is "write" or "exec" ? 1 : 2).ThenBy(d => d.Repo, StringComparer.OrdinalIgnoreCase)
-            .Select(d => new ImpactItem(d.Repo, d.Operation switch { "owns" => "owns the schema (creates or migrates it)", "write" => "writes it", "exec" => "executes it", _ => "reads it" }, d.ObjectName)).ToList();
+            .Select(d => new ImpactItem(d.Repo, d.Operation switch { "owns" => "owns the schema (creates or migrates it)", "write" => "writes it", "exec" => "executes it", _ => "reads it" }, d.ObjectName,
+                LinkResolution.ConfidenceOfFile(d.SourceFile), d.SourceFile)).ToList();
         var notes = new List<string> { "Change the schema and every reader and writer here is affected; changing only the data mostly affects readers.", StaticNote };
         return new ImpactResult("table", name, [.. uses.Select(u => u.ObjectName).Distinct(StringComparer.OrdinalIgnoreCase)], items, [], notes);
     }
@@ -127,10 +133,10 @@ public static class ImpactAnalyzer
         foreach (var g in groups)
         {
             var label = string.Join(" / ", g.Topics.Concat(g.MessageTypes).Take(2));
-            items.AddRange(g.Publishers.Select(p => new ImpactItem(p.Repo, "publishes it", label)));
-            items.AddRange(g.ProbablePublishers.Select(p => new ImpactItem(p.Repo, "probably publishes it (config only)", label)));
-            items.AddRange(g.Consumers.Select(p => new ImpactItem(p.Repo, "consumes it" + (p.Subscription is null ? string.Empty : $" via {p.Subscription}"), label)));
-            items.AddRange(g.ConfiguredOnly.Select(p => new ImpactItem(p.Repo, "is configured for it", label)));
+            items.AddRange(g.Publishers.Select(p => Bus(p, "publishes it", label)));
+            items.AddRange(g.ProbablePublishers.Select(p => Bus(p, "probably publishes it (config only)", label) with { Confidence = LinkResolution.Probable }));
+            items.AddRange(g.Consumers.Select(p => Bus(p, "consumes it" + (p.Subscription is null ? string.Empty : $" via {p.Subscription}"), label)));
+            items.AddRange(g.ConfiguredOnly.Select(p => Bus(p, "is configured for it", label) with { Confidence = LinkResolution.Probable }));
         }
 
         var notes = new List<string> { "Adding fields is usually safe for consumers; renaming or removing fields breaks them.", StaticNote };
@@ -144,10 +150,11 @@ public static class ImpactAnalyzer
         var owners = endpoints.Select(e => e.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var called = data.ClientCalls.Where(c => c.Call.TargetRoute is not null && endpoints.Any(e => Serves(e, c.Call))).ToList();
         direct.AddRange(called.Select(c => new ImpactItem(c.Repo, $"calls {c.Call.Method} {c.Call.TargetRoute}",
-            $"{c.Call.SourceFile}:{c.Call.Line} ({c.Call.ClientType}, configured by {c.Call.ConfigSection}) reaches {c.Call.TargetRepo} {c.Call.TargetEvidence}")));
+            $"{c.Call.ClientType}, configured by {c.Call.ConfigSection}, reaches {c.Call.TargetRepo} {c.Call.TargetEvidence}",
+            c.Call.TargetConfidence, $"{c.Call.SourceFile}:{c.Call.Line}")));
         var callers = called.Select(c => (c.Repo, c.Call.TargetRepo!)).ToHashSet();
-        var indirect = data.Links.Where(l => l.TargetRepo is not null && owners.Contains(l.TargetRepo) && !callers.Contains((l.Repo, l.TargetRepo))).DistinctBy(l => (l.Repo, l.TargetRepo))
-            .Select(l => new ImpactItem(l.Repo, $"calls {l.TargetRepo} (may use this route)", l.ConfigKey)).ToList();
+        var indirect = BestFirst(data.Links.Where(l => l.TargetRepo is not null && owners.Contains(l.TargetRepo) && !callers.Contains((l.Repo, l.TargetRepo)))).DistinctBy(l => (l.Repo, l.TargetRepo))
+            .Select(l => Http(l, $"calls {l.TargetRepo} (may use this route)")).ToList();
         var notes = new List<string>
         {
             "A caller given with a file and line was matched to the route. A caller shown only as calling the repo may or may not use it.",
@@ -185,6 +192,14 @@ public static class ImpactAnalyzer
 
     private static string Shape(string route) =>
         string.Join('/', RouteTemplate.Segments(route).Select(s => s.StartsWith('{') ? RouteTemplate.Parameter : s));
+
+    private static IEnumerable<EstateLink> BestFirst(IEnumerable<EstateLink> links) => links.OrderBy(l => l.Confidence == LinkResolution.Probable ? 1 : 0);
+
+    private static ImpactItem Http(EstateLink link, string relationship) =>
+        new(link.Repo, relationship, link.ConfigKey, link.Confidence, LinkResolution.Evidence(link.SourceFile, link.Line, link.ResolvedBy));
+
+    private static ImpactItem Bus(BusParticipant participant, string relationship, string channel) =>
+        new(participant.Repo, relationship, channel, LinkResolution.ConfidenceOfFile(participant.Evidence), participant.Evidence);
 
     private static List<ImpactItem> Dedupe(IEnumerable<ImpactItem> items) => [.. items.DistinctBy(i => (i.Repo, i.Relationship, i.Detail))];
 }

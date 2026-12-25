@@ -17,16 +17,20 @@ public static class InsightTools
         SystemGrouper.Group(await catalogue.GetEstateAsync(cancellationToken), naming);
 
     [McpServerTool(Name = "catalogue_get_impact", ReadOnly = true)]
-    [Description("What is affected if something changes. kind is repo, table, topic, message, endpoint or package. Repo: users of the NuGet packages it builds (and theirs in turn), HTTP callers, consumers of its messages, repos sharing tables it writes, and their callers. Table or procedure: owner, writers, readers. Topic or message: publishers and consumers. Endpoint route fragment: the repo exposing it, the client calls matched to it (with file and line), other callers of the repo, and calls that could not be matched. NuGet package name: who builds and uses it. Notes say what static analysis cannot see.")]
+    [Description("What is affected if something changes. kind is repo, table, topic, message, endpoint or package. Repo: users of the NuGet packages it builds (and theirs in turn), HTTP callers, consumers of its messages, repos sharing tables it writes, and their callers. Table or procedure: owner, writers, readers. Topic or message: publishers and consumers. Endpoint route fragment: the repo exposing it, the client calls matched to it (with file and line), other callers of the repo, and calls that could not be matched. Each item carries confidence (certain or probable) and evidence (file, line and how it was matched) where known; say so when you report a probable one. Notes end with the scan's age and failures. NuGet package name: who builds and uses it. Notes say what static analysis cannot see.")]
     public static async Task<ImpactResult> GetImpactAsync(
         ICatalogueReader catalogue,
         [Description("One of: repo, table, topic, message, endpoint, package.")] string kind,
         [Description("Repo name, table or procedure name, topic or message type name, a route fragment, or a NuGet package name.")] string name,
-        CancellationToken cancellationToken = default) =>
-        ImpactAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), kind, name);
+        CancellationToken cancellationToken = default)
+    {
+        var impact = ImpactAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), kind, name);
+        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
+        return impact with { Notes = [.. impact.Notes, .. coverage] };
+    }
 
     [McpServerTool(Name = "catalogue_trace_flow", ReadOnly = true)]
-    [Description("Follow calls and Service Bus messages from one repo: 'downstream' is what it calls or triggers, 'upstream' what leads to it. Each step gives the channel and whether it is only probable.")]
+    [Description("Follow calls and Service Bus messages from one repo: 'downstream' is what it calls or triggers, 'upstream' what leads to it. Each step gives the channel, whether it is only probable, and the file it was read from.")]
     public static async Task<IReadOnlyList<FlowStep>> TraceFlowAsync(
         ICatalogueReader catalogue,
         [Description("Exact repo name to start from.")] string repo,
