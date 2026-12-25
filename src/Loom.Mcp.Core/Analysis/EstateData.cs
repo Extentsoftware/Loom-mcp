@@ -6,4 +6,8 @@ public sealed record EstateData(
     IReadOnlyList<EstateLink> Links,
     IReadOnlyList<BusMapRow> BusRows,
     IReadOnlyList<EstateDbUse> DbUses,
-    IReadOnlyList<EstateEndpoint> Endpoints);
+    IReadOnlyList<EstateEndpoint> Endpoints,
+    IReadOnlyList<EstatePackage>? Packages = null)
+{
+    public IReadOnlyList<EstatePackage> Packages { get; init; } = Packages ?? [];
+}

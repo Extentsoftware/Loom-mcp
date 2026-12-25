@@ -140,7 +140,10 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             await Query<ServiceLinkFact>(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken),
             await Query<InboundLink>(connection, "SELECT Repo, ConfigKey, Url FROM ServiceLinks WHERE TargetRepo = @name ORDER BY Repo", p, cancellationToken),
             [.. BusMapBuilder.Build(busRows).Where(g => Participants(g).Any(x => x.Repo.Equals(name, StringComparison.OrdinalIgnoreCase)))],
-            await Query<SharedDbObject>(connection, SharedDbSql, p, cancellationToken));
+            await Query<SharedDbObject>(connection, SharedDbSql, p, cancellationToken),
+            [.. PackageLinkResolver.Resolve(await PackagesAsync(connection, cancellationToken))
+                .Where(l => l.Publisher.Equals(name, StringComparison.OrdinalIgnoreCase) || l.Consumer.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(l => l.Package, StringComparer.OrdinalIgnoreCase)]);
     }
 
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(string text, int limit, CancellationToken cancellationToken)
@@ -169,7 +172,8 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             await Query<EstateLink>(connection, "SELECT Repo, TargetRepo, ConfigKey, SourceFile FROM ServiceLinks", null, cancellationToken),
             await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType FROM BusLinks", null, cancellationToken),
             await Query<EstateDbUse>(connection, "SELECT DISTINCT Repo, ObjectType, ObjectName, Operation FROM DbAccess", null, cancellationToken),
-            await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken));
+            await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken),
+            await PackagesAsync(connection, cancellationToken));
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)
@@ -249,6 +253,11 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             "SELECT StartedAt, FinishedAt, RepoCount, FailureCount, Failures FROM Scans ORDER BY Id DESC LIMIT 1", cancellationToken: cancellationToken));
         return row is null ? new ScanStatus(null, null, 0, 0, null) : row.ToStatus();
     }
+
+    // Version can be NULL in every row, which typed binding cannot read.
+    private static async Task<IReadOnlyList<EstatePackage>> PackagesAsync(SqliteConnection connection, CancellationToken ct) =>
+        [.. (await QueryRows(connection, "SELECT DISTINCT Repo, Direction, Name, Version FROM Packages", null, ct))
+            .Select(r => new EstatePackage(RowReader.Text(r, "Repo"), RowReader.Text(r, "Direction"), RowReader.Text(r, "Name"), RowReader.OptionalText(r, "Version")))];
 
     private const string SharedDbSql = """
         SELECT d.ObjectType, d.ObjectName, d.Repo, d.Operation FROM DbAccess d

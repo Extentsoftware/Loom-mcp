@@ -262,6 +262,7 @@ public static class MermaidDiagrams
         "kubernetes" => "kubernetes",
         "azure-container-instance" or "azure-container-app" => "aci",
         "azure-function" => "function",
+        "firmware" => "firmware",
         _ => "container",
     };
 

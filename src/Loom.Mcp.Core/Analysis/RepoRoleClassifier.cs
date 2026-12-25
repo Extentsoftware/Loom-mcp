@@ -23,6 +23,11 @@ public static class RepoRoleClassifier
             return new RepoRole("Azure Function", "Hosted as an Azure Function (host.json found).");
         }
 
+        if (hostingKinds.Contains("firmware"))
+        {
+            return new RepoRole("Device firmware", "Builds embedded projects that are flashed to boards (platformio.ini found).");
+        }
+
         if (workloads.Any(w => w is "cronjob" or "job"))
         {
             return new RepoRole("Scheduled or one-off job", "Deploys a cron job or job rather than a long-running service.");

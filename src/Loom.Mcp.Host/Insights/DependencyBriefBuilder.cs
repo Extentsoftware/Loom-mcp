@@ -22,7 +22,7 @@ public static class DependencyBriefBuilder
             .Take(topChannels)
             .Select(c => c with { Publishers = [.. c.Publishers.Take(ParticipantsPerList)], ProbablePublishers = [.. c.ProbablePublishers.Take(ParticipantsPerList)], Consumers = [.. c.Consumers.Take(ParticipantsPerList)], ConfiguredOnly = [.. c.ConfiguredOnly.Take(ParticipantsPerList)] })];
         var omitted = view.BusChannels.Count - channels.Count;
-        return new DependencyBrief(view.Repo, view.CallsOut, callers, channels, Shared(view.SharedDatabaseObjects, Math.Max(topRepos, 1), allObjects), omitted > 0 ? omitted : null);
+        return new DependencyBrief(view.Repo, view.CallsOut, callers, channels, Shared(view.SharedDatabaseObjects, Math.Max(topRepos, 1), allObjects), omitted > 0 ? omitted : null, view.Packages);
     }
 
     private static SharedDatabaseBrief Shared(IReadOnlyList<SharedDbObject> rows, int topRepos, bool allObjects)

@@ -12,7 +12,7 @@ namespace Loom.Mcp.Host.Tools;
 public static class RepoTools
 {
     [McpServerTool(Name = "catalogue_list_repos", ReadOnly = true)]
-    [Description("List repositories with a one-line README summary, hosting kinds (container-image, kubernetes, azure-function, azure-container-app, helm-chart, azure-pipeline, github-actions, pipeline) and counts of endpoints, database objects and bus links. Give text or hosting to filter. With neither, only the repo names come back (the full list is very large). To find a repo by topic prefer catalogue_search; do not list repos just to confirm a name that already resolved.")]
+    [Description("List repositories with a one-line README summary, hosting kinds (container-image, kubernetes, azure-function, azure-container-app, helm-chart, azure-pipeline, github-actions, pipeline, firmware) and counts of endpoints, database objects and bus links. Give text or hosting to filter. With neither, only the repo names come back (the full list is very large). To find a repo by topic prefer catalogue_search; do not list repos just to confirm a name that already resolved.")]
     public static async Task<object> ListReposAsync(
         ICatalogueReader catalogue,
         [Description("Optional text matched against the repo name and README summary.")] string? text = null,
@@ -53,7 +53,7 @@ public static class RepoTools
     }
 
     [McpServerTool(Name = "catalogue_get_dependencies", ReadOnly = true)]
-    [Description("How one repo connects to the rest of the system: services it calls over HTTP, services that call it (each caller with a one-line summary of what it is for, so no separate lookup is needed), Service Bus channels it publishes to or consumes from, and database objects it shares with other repos, counted per repo with a few examples (the repos sharing the most come first).")]
+    [Description("How one repo connects to the rest of the system: services it calls over HTTP, services that call it (each caller with a one-line summary of what it is for, so no separate lookup is needed), Service Bus channels it publishes to or consumes from, database objects it shares with other repos, counted per repo with a few examples (the repos sharing the most come first), and NuGet packages it builds that other repos use or that it uses from them.")]
     public static async Task<DependencyBrief> GetDependenciesAsync(
         ICatalogueReader catalogue,
         [Description("Exact repo name.")] string name,

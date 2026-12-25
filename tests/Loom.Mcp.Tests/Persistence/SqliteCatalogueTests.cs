@@ -190,6 +190,23 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Packages_link_the_repo_that_builds_one_to_the_repo_that_uses_it()
+    {
+        var shared = new RepoFacts { Name = "shared" };
+        shared.Packages.Add(new PackageFact("publishes", "Acme.Core", null, "Core/Core.csproj"));
+        var api = new RepoFacts { Name = "api" };
+        api.Packages.Add(new PackageFact("uses", "Acme.Core", null, "Api/Api.csproj"));
+        await SaveAsync(new ScanResult([api, shared], []));
+        var ct = TestContext.Current.CancellationToken;
+
+        var dependencies = await _reader.GetDependenciesAsync("shared", ct);
+        var estate = await _reader.GetEstateAsync(ct);
+
+        dependencies!.Packages.Should().ContainSingle().Which.Consumer.Should().Be("api");
+        estate.Packages.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task A_repo_can_be_viewed_for_one_deployment_only()
     {
         var repo = new RepoFacts { Name = "shop-search" };

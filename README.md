@@ -12,6 +12,8 @@ system instead of one repo at a time.
 | --- | --- |
 | README summary | shallowest `README.md` (title and first paragraph) |
 | Hosting: `container-image`, `kubernetes`, `helm-chart`, `azure-function`, `azure-container-app`, `azure-pipeline` | Dockerfile, k8s manifests, `Chart.yaml`, Functions packages and `host.json`, bicep/yaml/tf, pipeline files |
+| Embedded firmware: each `platformio.ini` as a `firmware` deployment with its board, framework, LoRaWAN region and libraries | `platformio.ini`. Build flag values are never stored |
+| NuGet packages built and used, so changing a shared library shows the repos that depend on it | `.csproj`, `.nuspec`, `packages.config`, `Directory.Packages.props`. A library that only a pipeline packs is labelled "probably publishes" |
 | `service-name` | Helm chart name. This is the in-cluster DNS name (`http://billing-api-{env}`), so it links a URL to a repo |
 | Exposed endpoints, with `external` or `internal` (pod-to-pod) | controllers, minimal APIs, Functions HTTP triggers. Internal means the route, file or controller name contains "internal" |
 | Databases, tables, stored procedures: `connects`, `read`, `write`, `exec`, `owns` | `appsettings*.json`, SQL in `.cs` and `.sql` (schema-qualified names only), `CREATE TABLE/PROC` in `db-*` repos |

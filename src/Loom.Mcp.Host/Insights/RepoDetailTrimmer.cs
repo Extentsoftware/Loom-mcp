@@ -35,7 +35,7 @@ public static class RepoDetailTrimmer
         var bus = detail.BusLinks.Take(MaxBusLinks).ToList();
         if (detail.BusLinks.Count > bus.Count) omitted.Add($"{detail.BusLinks.Count - bus.Count} bus links");
 
-        var meta = detail.Meta?.Take(MaxMeta).ToList();
+        var meta = detail.Meta?.OrderBy(m => m.Kind == "firmware").Take(MaxMeta).ToList();
         if (detail.Meta is not null && meta is not null && detail.Meta.Count > meta.Count) omitted.Add($"{detail.Meta.Count - meta.Count} meta facts");
 
         var note = omitted.Count == 0
