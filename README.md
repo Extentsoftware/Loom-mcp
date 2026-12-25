@@ -68,6 +68,11 @@ Fields are read from records and public properties of types that the bus code us
 Message. A consumer is compared with a publisher only where each has its own copy of the type; a type from a shared package is
 not compared. Inherited fields and serialiser settings are not read, so treat a difference as something to check.
 
+### Owners and tests
+
+Affected repos carry their CODEOWNERS owners, and the test files named after the file in question (`OrderServiceTests.cs` for
+`OrderService.cs`). This is a naming match, not coverage.
+
 ### Client calls
 
 A call is matched only when all three are readable: the path (a literal, constant, interpolated string, concatenation or

@@ -8,4 +8,5 @@ public sealed record ChangeReport(
     IReadOnlyList<ChangeFinding> Findings,
     IReadOnlyList<string> Rollout,
     IReadOnlyList<string> FilesNotCovered,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string>? TestsToRun = null);
