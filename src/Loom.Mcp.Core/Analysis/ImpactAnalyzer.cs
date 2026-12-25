@@ -140,6 +140,8 @@ public static class ImpactAnalyzer
         }
 
         var notes = new List<string> { "Adding fields is usually safe for consumers; renaming or removing fields breaks them.", StaticNote };
+        var types = groups.SelectMany(g => g.MessageTypes).Select(MessageTypeName.WithoutNamespace).Distinct(StringComparer.Ordinal);
+        notes.AddRange(types.SelectMany(t => ContractAnalyzer.Analyze(data, t).Where(c => c.Name == t)).SelectMany(c => c.Differences).Take(UnmatchedShown).Select(d => "Contract: " + d));
         return new ImpactResult(topic ? "topic" : "message", name, [.. groups.SelectMany(g => topic ? g.Topics : g.MessageTypes).Distinct(StringComparer.OrdinalIgnoreCase)], Dedupe(items), [], notes);
     }
 

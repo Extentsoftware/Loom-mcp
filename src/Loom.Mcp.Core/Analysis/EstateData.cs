@@ -8,9 +8,12 @@ public sealed record EstateData(
     IReadOnlyList<EstateDbUse> DbUses,
     IReadOnlyList<EstateEndpoint> Endpoints,
     IReadOnlyList<EstatePackage>? Packages = null,
-    IReadOnlyList<EstateClientCall>? ClientCalls = null)
+    IReadOnlyList<EstateClientCall>? ClientCalls = null,
+    IReadOnlyList<EstateMessageField>? MessageFields = null)
 {
     public IReadOnlyList<EstatePackage> Packages { get; init; } = Packages ?? [];
+
+    public IReadOnlyList<EstateMessageField> MessageFields { get; init; } = MessageFields ?? [];
 
     public IReadOnlyList<EstateClientCall> ClientCalls { get; init; } = ClientCalls ?? [];
 }

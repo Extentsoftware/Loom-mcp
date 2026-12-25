@@ -18,6 +18,7 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         DELETE FROM ClientCalls WHERE 1 = 1;
         DELETE FROM DbAccess WHERE 1 = 1;
         DELETE FROM BusLinks WHERE 1 = 1;
+        DELETE FROM MessageFields WHERE 1 = 1;
         DELETE FROM ServiceLinks WHERE 1 = 1;
         DELETE FROM RepoMeta WHERE 1 = 1;
         DELETE FROM SecretRefs WHERE 1 = 1;
@@ -70,6 +71,9 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         await Run(connection, transaction,
             "INSERT INTO BusLinks (Repo, Direction, Topic, Subscription, MessageType, SourceFile) VALUES (@Repo, @Direction, @Topic, @Subscription, @MessageType, @SourceFile)",
             result.Repos.SelectMany(r => r.BusLinks.Select(b => new { Repo = r.Name, b.Direction, b.Topic, b.Subscription, b.MessageType, b.SourceFile })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO MessageFields (Repo, MessageType, Field, FieldType, Required, SourceFile, Line) VALUES (@Repo, @MessageType, @Field, @FieldType, @Required, @SourceFile, @Line)",
+            result.Repos.SelectMany(r => r.MessageFields.Select(f => new { Repo = r.Name, f.MessageType, f.Field, f.FieldType, f.Required, f.SourceFile, f.Line })), ct);
         await Run(connection, transaction,
             "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile, Line, ResolvedBy, Candidates) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile, @Line, @ResolvedBy, @Candidates)",
             result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile, s.Line, s.ResolvedBy, s.Candidates })), ct);

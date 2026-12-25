@@ -29,6 +29,14 @@ public static class InsightTools
         return impact with { Notes = [.. impact.Notes, .. coverage] };
     }
 
+    [McpServerTool(Name = "catalogue_get_message_contract", ReadOnly = true)]
+    [Description("The fields of a Service Bus message as each repo declares them, who publishes and consumes it, and where a publisher's copy differs from a consumer's (missing fields, other types, namespaces). A difference is something to check, not proof of a fault.")]
+    public static async Task<IReadOnlyList<MessageContract>> GetMessageContractAsync(
+        ICatalogueReader catalogue,
+        [Description("Message type name, or part of it.")] string message,
+        CancellationToken cancellationToken = default) =>
+        ContractAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), message);
+
     [McpServerTool(Name = "catalogue_trace_flow", ReadOnly = true)]
     [Description("Follow calls and Service Bus messages from one repo: 'downstream' is what it calls or triggers, 'upstream' what leads to it. Each step gives the channel, whether it is only probable, and the file it was read from.")]
     public static async Task<IReadOnlyList<FlowStep>> TraceFlowAsync(

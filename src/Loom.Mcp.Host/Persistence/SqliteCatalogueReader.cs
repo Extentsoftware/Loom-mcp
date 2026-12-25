@@ -179,7 +179,9 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken),
             await PackagesAsync(connection, cancellationToken),
             [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence, TargetConfidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
-                .Select(r => r.ToEstateClientCall())]);
+                .Select(r => r.ToEstateClientCall())],
+            [.. (await QueryRows(connection, "SELECT Repo, MessageType, Field, FieldType, Required, SourceFile, Line FROM MessageFields", null, cancellationToken))
+                .Select(r => r.ToEstateMessageField())]);
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)

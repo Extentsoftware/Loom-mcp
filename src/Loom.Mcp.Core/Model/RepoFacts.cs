@@ -30,6 +30,8 @@ public sealed class RepoFacts
 
     public List<BusLinkFact> BusLinks { get; } = [];
 
+    public List<MessageFieldFact> MessageFields { get; } = [];
+
     public List<ServiceLinkFact> ServiceLinks { get; } = [];
 
     public List<ClientCallFact> ClientCalls { get; } = [];

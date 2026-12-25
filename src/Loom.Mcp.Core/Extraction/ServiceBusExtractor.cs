@@ -44,6 +44,10 @@ public sealed partial class ServiceBusExtractor : IDiscoveryPlugin
         }
 
         facts.BusLinks.AddRange(found.OrderBy(b => b.Direction, StringComparer.Ordinal).ThenBy(b => b.MessageType, StringComparer.Ordinal));
+
+        // A repo may only declare contracts for others to use, so this does not depend on it having bus code.
+        var used = found.Select(b => b.MessageType).OfType<string>().Select(MessageTypeName.WithoutNamespace).ToHashSet(StringComparer.Ordinal);
+        facts.MessageFields.AddRange(massTransit.SelectMany(f => MessageContractReader.Read(f.Text, f.Path, used)));
     }
 
     private static void AddMassTransit(string text, string path, TypeNameResolver types, HashSet<BusLinkFact> found)
