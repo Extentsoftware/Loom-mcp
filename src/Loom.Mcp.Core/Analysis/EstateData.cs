@@ -10,13 +10,16 @@ public sealed record EstateData(
     IReadOnlyList<EstatePackage>? Packages = null,
     IReadOnlyList<EstateClientCall>? ClientCalls = null,
     IReadOnlyList<EstateMessageField>? MessageFields = null,
-    IReadOnlyList<EstateMeta>? Meta = null)
+    IReadOnlyList<EstateMeta>? Meta = null,
+    IReadOnlyList<EstateUnit>? Units = null)
 {
     public IReadOnlyList<EstatePackage> Packages { get; init; } = Packages ?? [];
 
     public IReadOnlyList<EstateMessageField> MessageFields { get; init; } = MessageFields ?? [];
 
     public IReadOnlyList<EstateMeta> Meta { get; init; } = Meta ?? [];
+
+    public IReadOnlyList<EstateUnit> Units { get; init; } = Units ?? [];
 
     public IReadOnlyList<EstateClientCall> ClientCalls { get; init; } = ClientCalls ?? [];
 }

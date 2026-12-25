@@ -54,7 +54,7 @@ public static partial class ChangeAnalyzer
         findings = [.. findings.OrderBy(f => f.Risk == Breaking ? 0 : 1).Select(f => f with { Affected = PeopleAndTests.Annotate(data, f.Affected) })];
         var tests = files.Select(f => PeopleAndTests.TestsFor(data, repo, f.Path)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         notes.AddRange(PeopleAndTests.Notes([.. findings.SelectMany(f => f.Affected)]));
-        return new ChangeReport(repo, findings, Rollout(findings), uncovered, notes, tests);
+        return new ChangeReport(repo, findings, Rollout(findings), uncovered, notes, tests, Units(data, repo, files, notes));
     }
 
     private static bool Endpoints(EstateData data, string repo, DiffFile file, List<ChangeFinding> findings)
@@ -181,6 +181,25 @@ public static partial class ChangeAnalyzer
             findings.Add(new ChangeFinding(Review, $"This repo builds {package.Key}; users are affected if the change is in it and they upgrade", package.Key,
                 [.. package.DistinctBy(l => l.Consumer).Select(l => new ImpactItem(l.Consumer, "uses the package", package.Key, LinkResolution.Probable))]));
         }
+    }
+
+    private static List<string> Units(EstateData data, string repo, IReadOnlyList<DiffFile> files, List<string> notes)
+    {
+        var units = data.Units.Where(u => Same(u.Repo, repo)).Select(u => u.Unit).ToList();
+        if (units.Count == 0)
+        {
+            return [];
+        }
+
+        var outside = files.Count(f => UnitAttribution.UnitsFor(units, f.Path).Count == 0);
+        if (outside > 0)
+        {
+            notes.Add($"{outside} changed file(s) belong to no known deployment unit.");
+        }
+
+        return [.. units.Select(u => (Unit: u, Count: files.Count(f => UnitAttribution.UnitsFor([u], f.Path).Count > 0)))
+            .Where(x => x.Count > 0)
+            .Select(x => $"{x.Unit.Name} ({x.Unit.Platform} {x.Unit.Workload}): {x.Count} changed file(s)")];
     }
 
     // Whoever reads something that is going away has to stop reading it before it goes.
