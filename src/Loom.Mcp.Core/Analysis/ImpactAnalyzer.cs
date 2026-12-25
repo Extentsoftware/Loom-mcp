@@ -9,7 +9,15 @@ public static class ImpactAnalyzer
 
     private const string StaticNote = "Built by static analysis: a repo that reaches this some other way (source copied in, runtime-built URLs) will not appear.";
 
-    public static ImpactResult Analyze(EstateData data, string kind, string name) => kind.ToLowerInvariant() switch
+    public static ImpactResult Analyze(EstateData data, string kind, string name)
+    {
+        var result = Find(data, kind, name);
+        var direct = PeopleAndTests.Annotate(data, result.Direct);
+        var indirect = PeopleAndTests.Annotate(data, result.Indirect);
+        return result with { Direct = direct, Indirect = indirect, Notes = [.. result.Notes, .. PeopleAndTests.Notes([.. direct, .. indirect])] };
+    }
+
+    private static ImpactResult Find(EstateData data, string kind, string name) => kind.ToLowerInvariant() switch
     {
         "repo" => ForRepo(data, name),
         "table" => ForTable(data, name),

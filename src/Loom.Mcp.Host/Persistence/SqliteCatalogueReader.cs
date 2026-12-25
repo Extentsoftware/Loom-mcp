@@ -181,13 +181,15 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence, TargetConfidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
                 .Select(r => r.ToEstateClientCall())],
             [.. (await QueryRows(connection, "SELECT Repo, MessageType, Field, FieldType, Required, SourceFile, Line FROM MessageFields", null, cancellationToken))
-                .Select(r => r.ToEstateMessageField())]);
+                .Select(r => r.ToEstateMessageField())],
+            [.. (await QueryRows(connection, "SELECT Repo, Kind, Value, SourceFile FROM RepoMeta WHERE Kind IN ('owner', 'test')", null, cancellationToken))
+                .Select(r => new EstateMeta(RowReader.Text(r, "Repo"), new RepoMetaFact(RowReader.Text(r, "Kind"), RowReader.Text(r, "Value"), RowReader.Text(r, "SourceFile"))))]);
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
-        return await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name ORDER BY Kind, Value", new { name }, cancellationToken);
+        return await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind <> 'test' ORDER BY Kind, Value", new { name }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ChangeEntry>> GetChangesAsync(string? repo, int limit, CancellationToken cancellationToken)
@@ -227,7 +229,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
     private async Task<RepoDetail> WithExtrasAsync(SqliteConnection connection, RepoDetail detail, RepoDetail whole, CancellationToken ct)
     {
         var name = detail.Summary.Name;
-        var meta = await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name ORDER BY Kind, Value", new { name }, ct);
+        var meta = await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind <> 'test' ORDER BY Kind, Value", new { name }, ct);
         var role = RepoRoleClassifier.Classify(
             name, [.. whole.Hosting.Select(h => h.Kind)], [.. whole.Units.Select(u => u.Unit.Workload)],
             whole.Endpoints.Count(e => e.Visibility == "external"), whole.Endpoints.Count(e => e.Visibility == "internal"),

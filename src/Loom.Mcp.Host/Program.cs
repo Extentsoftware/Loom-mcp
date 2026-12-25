@@ -84,6 +84,7 @@ builder.Services.AddSingleton<IFactExtractor, DataStoreExtractor>();
 builder.Services.AddSingleton<IFactExtractor, KeyVaultSecretExtractor>();
 builder.Services.AddSingleton<IFactExtractor, ServiceBusExtractor>();
 builder.Services.AddSingleton<IFactExtractor, OwnershipExtractor>();
+builder.Services.AddSingleton<IFactExtractor, TestFileExtractor>();
 builder.Services.AddSingleton<IFactExtractor, RunFactsExtractor>();
 builder.Services.AddSingleton<IFactExtractor, ContainerLinkExtractor>();
 builder.Services.AddSingleton<DiscoveryPlugins>();

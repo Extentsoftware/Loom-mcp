@@ -51,7 +51,10 @@ public static partial class ChangeAnalyzer
                 ? $"Nothing is catalogued for {uncovered.Count} changed file(s). That does not make them safe: shared code, reflection and run-time values are not seen."
                 : "Every changed file has something catalogued, which still does not show every use of it.",
         };
-        return new ChangeReport(repo, [.. findings.OrderBy(f => f.Risk == Breaking ? 0 : 1)], Rollout(findings), uncovered, notes);
+        findings = [.. findings.OrderBy(f => f.Risk == Breaking ? 0 : 1).Select(f => f with { Affected = PeopleAndTests.Annotate(data, f.Affected) })];
+        var tests = files.Select(f => PeopleAndTests.TestsFor(data, repo, f.Path)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        notes.AddRange(PeopleAndTests.Notes([.. findings.SelectMany(f => f.Affected)]));
+        return new ChangeReport(repo, findings, Rollout(findings), uncovered, notes, tests);
     }
 
     private static bool Endpoints(EstateData data, string repo, DiffFile file, List<ChangeFinding> findings)
