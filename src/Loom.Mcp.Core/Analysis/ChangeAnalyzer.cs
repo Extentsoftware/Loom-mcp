@@ -89,19 +89,10 @@ public static partial class ChangeAnalyzer
             return false;
         }
 
-        foreach (var type in fields.GroupBy(f => MessageTypeName.WithoutNamespace(f.Field.MessageType), StringComparer.Ordinal))
+        foreach (var (type, what, breaking) in MessageChanges.In(file, [.. fields.Select(f => f.Field)]))
         {
-            var gone = type.Where(f => file.Removed.Any(l => Declares(l, f.Field)) && !file.Added.Any(l => Declares(l, f.Field))).Select(f => f.Field.Field).ToList();
-            var edited = type.Where(f => !gone.Contains(f.Field.Field) && file.Removed.Any(l => Declares(l, f.Field))).Select(f => f.Field.Field).ToList();
-            if (gone.Count == 0 && edited.Count == 0 && !file.Added.Any(l => FieldAddedRegex().IsMatch(l)))
-            {
-                continue;
-            }
-
-            var what = gone.Count > 0 ? $"{type.Key}: removed or renamed {string.Join(", ", gone)}"
-                : edited.Count > 0 ? $"{type.Key}: changed {string.Join(", ", edited)}"
-                : $"{type.Key}: fields added";
-            findings.Add(new ChangeFinding(gone.Count + edited.Count > 0 ? Breaking : Review, what, file.Path, OthersOnMessage(data, repo, type.Key)));
+            var others = type.Split(" or ").SelectMany(t => OthersOnMessage(data, repo, t)).Distinct().ToList();
+            findings.Add(new ChangeFinding(breaking ? Breaking : Review, what, file.Path, others));
         }
 
         foreach (var link in links.Where(l => l.Direction == "publishes" && (l.MessageType ?? l.Topic) is not null).DistinctBy(l => (l.Topic, l.MessageType)))
@@ -128,26 +119,27 @@ public static partial class ChangeAnalyzer
             .Select(x => new ImpactItem(x.Repo, x.Role, type, LinkResolution.Probable)),
     ];
 
-    private static bool Declares(string line, MessageFieldFact field) =>
-        !line.TrimStart().StartsWith("//", StringComparison.Ordinal) && Regex.IsMatch(line, $@"[\w>\]?]\s+{Regex.Escape(field.Field)}\b\s*(?=[\{{,)=]|$)", RegexOptions.None, TimeSpan.FromSeconds(1));
-
     private static bool Tables(EstateData data, string repo, DiffFile file, List<ChangeFinding> findings)
     {
         var mine = data.DbUses.Where(d => Same(d.Repo, repo) && Same(d.SourceFile, file.Path) && d.ObjectType != "database" && !d.ObjectName.StartsWith('(')).ToList();
-        var dropped = file.Added.SelectMany(l => SchemaChangeRegex().Matches(l)).Select(m => m.Groups["name"].Value.Replace("[", string.Empty, StringComparison.Ordinal).Replace("]", string.Empty, StringComparison.Ordinal))
+        var changes = SchemaChanges.In(file.Added);
+        var names = mine.Where(d => d.Operation is "write" or "exec" or "owns").Select(d => d.ObjectName)
+            .Concat(data.DbUses.Select(d => d.ObjectName).Where(n => changes.Any(c => SchemaChanges.Matches(n, c.Name))))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var name in mine.Where(d => d.Operation is "write" or "exec" or "owns").Select(d => d.ObjectName).Concat(dropped).Distinct(StringComparer.OrdinalIgnoreCase))
+        var matched = false;
+        foreach (var name in names)
         {
+            var removes = changes.Any(c => c.Destructive && SchemaChanges.Matches(name, c.Name));
+            matched |= changes.Any(c => SchemaChanges.Matches(name, c.Name));
             var users = data.DbUses.Where(d => !Same(d.Repo, repo) && Same(d.ObjectName, name)).DistinctBy(d => d.Repo)
                 .Select(d => new ImpactItem(d.Repo, $"{d.Operation}s it", d.ObjectName, LinkResolution.Probable, d.SourceFile)).ToList();
             if (users.Count > 0)
             {
-                var removes = dropped.Contains(name, StringComparer.OrdinalIgnoreCase);
-                findings.Add(new ChangeFinding(removes ? Breaking : Review, removes ? $"{name} is dropped or altered" : $"Code that changes {name} changed", file.Path, users));
+                findings.Add(new ChangeFinding(removes ? Breaking : Review, removes ? $"{name}: something is dropped or renamed" : $"{name}, or code that changes it, changed", file.Path, users));
             }
         }
 
-        return mine.Count > 0 || dropped.Count > 0;
+        return mine.Count > 0 || matched;
     }
 
     private static bool Settings(EstateData data, string repo, DiffFile file, List<ChangeFinding> findings)
@@ -193,10 +185,4 @@ public static partial class ChangeAnalyzer
 
     [GeneratedRegex(@"\[\s*(?:Http(?:Get|Post|Put|Delete|Patch)|Route)\b|\.Map(?:Get|Post|Put|Delete|Patch)\s*\(")]
     private static partial Regex RouteDeclarationRegex();
-
-    [GeneratedRegex(@"^\s*public\s.*\{\s*get|^\s*(?:\[[^\]]*\]\s*)?[\w.<>\[\]?]+\s+[A-Z]\w*\s*[,)]")]
-    private static partial Regex FieldAddedRegex();
-
-    [GeneratedRegex(@"\b(?:(?:DROP|ALTER)\s+(?:TABLE|PROC(?:EDURE)?|VIEW)|Delete\.Table\(\s*"")\s*(?:IF\s+EXISTS\s+)?(?<name>(?:\[?\w+\]?\.)?\[?\w+\]?)", RegexOptions.IgnoreCase)]
-    private static partial Regex SchemaChangeRegex();
 }
