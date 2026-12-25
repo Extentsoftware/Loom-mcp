@@ -68,6 +68,30 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Keeps_contributors_in_rank_order_and_the_history_note_apart_from_the_rest()
+    {
+        var scan = TwoRepos();
+        var last = new DateTimeOffset(2026, 5, 1, 9, 30, 0, TimeSpan.Zero);
+        scan.Repos[0].Contributors.Add(new ContributorFact("Zed", 9, 4, last));
+        scan.Repos[0].Contributors.Add(new ContributorFact("Amy", 2, 0, last));
+        scan.Repos[1].Meta.Add(new RepoMetaFact(RepoMetaKinds.HistoryNote, "Commit history could not be read: refused", string.Empty));
+        await SaveAsync(scan);
+        var ct = TestContext.Current.CancellationToken;
+
+        var goals = await _reader.GetRepoAsync("goals-api", ct);
+        var language = await _reader.GetRepoAsync("language-api", ct);
+        var estate = await _reader.GetEstateAsync(ct);
+
+        goals!.Contributors.Should().Equal(new ContributorFact("Zed", 9, 4, last), new ContributorFact("Amy", 2, 0, last));
+        goals.ContributorNote.Should().BeNull();
+        language!.Contributors.Should().BeEmpty();
+        language.ContributorNote.Should().Be("Commit history could not be read: refused");
+        language.Meta.Should().BeEmpty();
+        PeopleAndTests.ContributorsOf(estate, "goals-api").Should().Be("Zed, Amy");
+        PeopleAndTests.ContributorsOf(estate, "language-api").Should().BeNull();
+    }
+
+    [Fact]
     public async Task Gets_full_repo_detail_and_null_for_an_unknown_repo()
     {
         await SaveAsync(TwoRepos());

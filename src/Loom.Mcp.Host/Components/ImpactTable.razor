@@ -1,12 +1,12 @@
 <MudSimpleTable Dense="true" Hover="true" Striped="true">
-    <thead><tr><th>Repo</th><th>Relationship</th><th>Detail</th><th>Confidence</th><th>Evidence</th><th>Owner</th><th>Tests</th></tr></thead>
+    <thead><tr><th>Repo</th><th>Relationship</th><th>Detail</th><th>Confidence</th><th>Evidence</th><th>Owner</th><th>Active contributors</th><th>Tests</th></tr></thead>
     <tbody>
     @foreach (var item in Items)
     {
         <tr>
             <td><MudLink Href="@($"repo/{Uri.EscapeDataString(item.Repo)}")">@item.Repo</MudLink></td><td>@item.Relationship</td><td class="muted mono">@item.Detail</td>
             <td>@item.Confidence</td><td class="muted mono">@item.Evidence</td>
-            <td>@item.Owners</td><td class="muted mono">@item.Tests</td>
+            <td>@item.Owners</td><td>@item.ActiveContributors</td><td class="muted mono">@item.Tests</td>
         </tr>
     }
     </tbody>

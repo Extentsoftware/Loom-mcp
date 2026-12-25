@@ -73,6 +73,16 @@ not compared. Inherited fields and serialiser settings are not read, so treat a 
 Affected repos carry their CODEOWNERS owners, and the test files named after the file in question (`OrderServiceTests.cs` for
 `OrderService.cs`). This is a naming match, not coverage.
 
+### Recent contributors
+
+Each scan counts the commits on a repo's default branch over the last 12 months (up to 1,000), ranking the last 90 days
+higher, and keeps the top ten names with their counts and latest commit date. Email addresses are used to merge a person's
+commits and are not stored. Merges and bots are left out; Azure DevOps does not list a commit's parents, so merges there are
+recognised by their message. It shows who has been active, not who owns the code.
+
+History comes from the GitHub or Azure DevOps commits API, using the access the scan already has, or from `git log` for a
+local folder, which needs git on the PATH. A repo whose history cannot be read is still catalogued and says why.
+
 ### Client calls
 
 A call is matched only when all three are readable: the path (a literal, constant, interpolated string, concatenation or

@@ -48,6 +48,9 @@ public static class CatalogueSchema
             Repo TEXT NOT NULL COLLATE NOCASE, Direction TEXT NOT NULL, Name TEXT NOT NULL COLLATE NOCASE, Version TEXT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS RepoMeta (
             Repo TEXT NOT NULL COLLATE NOCASE, Kind TEXT NOT NULL, Value TEXT NOT NULL, SourceFile TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS Contributors (
+            Repo TEXT NOT NULL COLLATE NOCASE, Name TEXT NOT NULL, Commits INTEGER NOT NULL, RecentCommits INTEGER NOT NULL,
+            LastCommit TEXT NOT NULL, Rank INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS Changes (
             Id INTEGER PRIMARY KEY AUTOINCREMENT, At TEXT NOT NULL, Repo TEXT NOT NULL COLLATE NOCASE,
             Kind TEXT NOT NULL, ChangeType TEXT NOT NULL, Detail TEXT NOT NULL);
@@ -73,6 +76,7 @@ public static class CatalogueSchema
         CREATE INDEX IF NOT EXISTS IX_MessageFields_Repo ON MessageFields (Repo);
         CREATE INDEX IF NOT EXISTS IX_ServiceLinks_Repo ON ServiceLinks (Repo);
         CREATE INDEX IF NOT EXISTS IX_RepoMeta_Repo ON RepoMeta (Repo);
+        CREATE INDEX IF NOT EXISTS IX_Contributors_Repo ON Contributors (Repo);
         CREATE INDEX IF NOT EXISTS IX_Packages_Repo ON Packages (Repo);
         CREATE INDEX IF NOT EXISTS IX_Packages_Name ON Packages (Name);
         CREATE INDEX IF NOT EXISTS IX_Changes_Repo ON Changes (Repo);

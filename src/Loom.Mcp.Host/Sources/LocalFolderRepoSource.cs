@@ -56,6 +56,9 @@ public sealed class LocalFolderRepoSource(IOptions<CatalogueOptions> options) : 
             Path.GetFileName(directory),
             GitMetadata.RemoteUrl(directory),
             GitMetadata.Branch(directory),
-            _ => Task.FromResult<IRepoFiles>(new DirectoryRepoFiles(directory, nested)));
+            _ => Task.FromResult<IRepoFiles>(new DirectoryRepoFiles(directory, nested)))
+        {
+            History = (since, ct) => LocalCommitLog.ReadAsync(directory, since, ct),
+        };
     }
 }

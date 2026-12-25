@@ -11,7 +11,8 @@ public sealed record EstateData(
     IReadOnlyList<EstateClientCall>? ClientCalls = null,
     IReadOnlyList<EstateMessageField>? MessageFields = null,
     IReadOnlyList<EstateMeta>? Meta = null,
-    IReadOnlyList<EstateUnit>? Units = null)
+    IReadOnlyList<EstateUnit>? Units = null,
+    IReadOnlyList<EstateContributor>? Contributors = null)
 {
     public IReadOnlyList<EstatePackage> Packages { get; init; } = Packages ?? [];
 
@@ -20,6 +21,8 @@ public sealed record EstateData(
     public IReadOnlyList<EstateMeta> Meta { get; init; } = Meta ?? [];
 
     public IReadOnlyList<EstateUnit> Units { get; init; } = Units ?? [];
+
+    public IReadOnlyList<EstateContributor> Contributors { get; init; } = Contributors ?? [];
 
     public IReadOnlyList<EstateClientCall> ClientCalls { get; init; } = ClientCalls ?? [];
 }

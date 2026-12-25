@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Loom.Mcp.Core.Model;
 using Loom.Mcp.Core.Sources;
 using Loom.Mcp.Host.Options;
 using Microsoft.Extensions.Options;
@@ -239,7 +241,28 @@ public sealed partial class GitHubRepoSource(HttpClient http, IOptions<Catalogue
     }
 
     private RepoHandle ToHandle(string owner, GitHubRepo repo) =>
-        new(repo.Name, repo.Url, repo.Branch, ct => DownloadAsync(owner, repo, ct));
+        new(repo.Name, repo.Url, repo.Branch, ct => DownloadAsync(owner, repo, ct))
+        {
+            History = (since, ct) => ReadHistoryAsync(owner, repo, since, ct),
+        };
+
+    private async Task<CommitHistory> ReadHistoryAsync(string owner, GitHubRepo repo, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var url = $"{Api}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo.Name)}/commits?sha={Uri.EscapeDataString(repo.Branch ?? "HEAD")}&since={Uri.EscapeDataString(since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))}&per_page={PageSize}";
+        var commits = new List<CommitFact>();
+        for (var page = 1; page <= CommitHistory.Limit / PageSize; page++)
+        {
+            var current = $"{url}&page={page}";
+            var (items, count) = CommitJson.GitHub(await WithRetryAsync(ct => SendAsync(current, ct), cancellationToken));
+            commits.AddRange(items);
+            if (count < PageSize)
+            {
+                return new CommitHistory(commits);
+            }
+        }
+
+        return new CommitHistory(commits, Capped: true);
+    }
 
     private async Task<IRepoFiles> DownloadAsync(string owner, GitHubRepo repo, CancellationToken cancellationToken)
     {
