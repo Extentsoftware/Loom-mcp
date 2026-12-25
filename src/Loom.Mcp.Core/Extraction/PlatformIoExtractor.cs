@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Loom.Mcp.Core.Model;
 using Loom.Mcp.Core.Sources;
@@ -7,11 +8,13 @@ namespace Loom.Mcp.Core.Extraction;
 /// <summary>
 /// Finds embedded firmware. Each <c>platformio.ini</c> is a project that is flashed to a board, so it becomes a deployment
 /// unit whose platform is "firmware" and whose workload is its board. Build flags are read only for include folders:
-/// their values can hold secrets and are never recorded. Runs after <see cref="DeploymentUnitExtractor"/>.
+/// their values can hold secrets and are never recorded, and URLs lose any sign-in details. Runs after <see cref="DeploymentUnitExtractor"/>.
 /// </summary>
 public sealed partial class PlatformIoExtractor : IDiscoveryPlugin
 {
     private const string Firmware = "firmware";
+    private const string BuildFlags = "build_flags";
+    private const int ExpansionLimit = 4096;
 
     private static readonly ExtractorInfo Description = new(
         "platformio",
@@ -39,14 +42,19 @@ public sealed partial class PlatformIoExtractor : IDiscoveryPlugin
             .Select(g => g.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (path, root, sections) in projects.Where(p => !taken.Contains(p.Root)))
+        foreach (var (path, root, sections) in projects)
         {
             var name = UnitName(root, facts.Name, sharedNames);
             var envs = sections.Keys.Where(IsEnv).Select(s => Settings(sections, s)).ToList();
             var boards = Distinct(envs.Select(e => Value(sections, e, "board")));
 
             facts.Hosting.Add(new HostingFact(Firmware, path));
-            facts.Units.Add(new DeploymentUnitFact(name, Firmware, boards.Count > 0 ? string.Join(", ", boards) : "unknown board", root, path, SourceRoots(files, root, sections, envs)));
+            // A folder that already deploys something (a Dockerfile to build with, say) keeps that unit but still builds firmware.
+            if (!taken.Contains(root))
+            {
+                facts.Units.Add(new DeploymentUnitFact(name, Firmware, boards.Count > 0 ? string.Join(", ", boards) : "unknown board", root, path, SourceRoots(files, root, sections, envs)));
+            }
+
             facts.Meta.Add(new RepoMetaFact(Firmware, Describe(name, sections, envs, boards), path));
         }
     }
@@ -162,15 +170,33 @@ public sealed partial class PlatformIoExtractor : IDiscoveryPlugin
         }
     }
 
-    // Replaces ${section.key}. ${sysenv.X} and anything else unknown stays as written; the depth limit stops cycles.
-    private static string Value(Ini sections, Dictionary<string, string> env, string key) =>
-        env.TryGetValue(key, out var value) ? Expand(sections, value, 0) : string.Empty;
+    private static string Value(Ini sections, Dictionary<string, string> env, string key)
+    {
+        if (!env.TryGetValue(key, out var value))
+        {
+            return string.Empty;
+        }
 
-    private static string Expand(Ini sections, string value, int depth) =>
+        var expanded = Expand(sections, value, key.Equals(BuildFlags, StringComparison.OrdinalIgnoreCase), 0, new StrongBox<int>(ExpansionLimit));
+        return UrlQueryRegex().Replace(UrlUserRegex().Replace(expanded, "$1"), "$1");
+    }
+
+    // Replaces ${section.key}. ${sysenv.X} and anything else unknown stays as written; the depth limit stops cycles and
+    // the budget stops a value that repeats itself from growing without end. Only build_flags may pull in build_flags.
+    private static string Expand(Ini sections, string value, bool flags, int depth, StrongBox<int> budget) =>
         depth >= 5 ? value : ReferenceRegex().Replace(value, m =>
-            sections.TryGetValue(m.Groups[1].Value, out var section) && section.TryGetValue(m.Groups[2].Value, out var target)
-                ? Expand(sections, target, depth + 1)
-                : m.Value);
+        {
+            if ((!flags && m.Groups[2].Value.Equals(BuildFlags, StringComparison.OrdinalIgnoreCase))
+                || !sections.TryGetValue(m.Groups[1].Value, out var section)
+                || !section.TryGetValue(m.Groups[2].Value, out var target)
+                || target.Length > budget.Value)
+            {
+                return m.Value;
+            }
+
+            budget.Value -= target.Length;
+            return Expand(sections, target, flags, depth + 1, budget);
+        });
 
     private static IEnumerable<string> Items(string value) =>
         value.Split(['\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
@@ -226,6 +252,13 @@ public sealed partial class PlatformIoExtractor : IDiscoveryPlugin
 
     [GeneratedRegex(@"\$\{([^}]+)\.([^}.]+)\}")]
     private static partial Regex ReferenceRegex();
+
+    // https://token@host/repo and ?access_token=... in a library or platform address.
+    [GeneratedRegex(@"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s,]*@")]
+    private static partial Regex UrlUserRegex();
+
+    [GeneratedRegex(@"(://[^\s,?#]+)\?[^\s,#]*")]
+    private static partial Regex UrlQueryRegex();
 
     [GeneratedRegex(@"(?:^|\s)-I\s*([^\s""']+)")]
     private static partial Regex IncludeRegex();

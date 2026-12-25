@@ -100,6 +100,12 @@ public class ServiceBusExtractorTests
         Types(("Src/Consumer.cs", "using OrderCreated = Acme.Contracts.OrderCreated;\npublic class C : IConsumer<OrderCreated> { }"))
             .Should().Equal("Acme.Contracts.OrderCreated");
 
+    [Theory]
+    [InlineData("using Acme.Contracts;\npublic class C : IConsumer<Events.OrderCreated> { }", "OrderCreated")]
+    [InlineData("using Msg = Acme.Messages;\npublic class C : IConsumer<Msg.OrderCreated> { }", "Acme.Messages.OrderCreated")]
+    public void Never_records_part_of_a_namespace(string code, string expected) =>
+        Types(("Src/Consumer.cs", code)).Should().Equal(expected);
+
     [Fact]
     public void Leaves_the_bare_name_when_the_namespace_cannot_be_proven()
     {

@@ -61,7 +61,8 @@ public static class ImpactAnalyzer
     // A repo that uses the package and builds its own passes the change on, so follow those until nothing new is reached.
     private static IEnumerable<ImpactItem> Downstream(IReadOnlyList<PackageLink> links, string start, HashSet<string> direct)
     {
-        var seen = new HashSet<string>(direct, StringComparer.OrdinalIgnoreCase) { start };
+        // A repo already listed as directly affected is still followed: the users of its packages are affected too.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { start };
         var frontier = new Queue<string>(links.Where(l => l.Publisher.Equals(start, StringComparison.OrdinalIgnoreCase)).Select(l => l.Consumer));
         while (frontier.Count > 0)
         {
@@ -71,7 +72,10 @@ public static class ImpactAnalyzer
                 if (seen.Add(link.Consumer))
                 {
                     frontier.Enqueue(link.Consumer);
-                    yield return new ImpactItem(link.Consumer, $"uses a NuGet package built by {link.Publisher}", Label(link.Package, link.Version));
+                    if (!direct.Contains(link.Consumer))
+                    {
+                        yield return new ImpactItem(link.Consumer, $"uses a NuGet package built by {link.Publisher}", Label(link.Package, link.Version));
+                    }
                 }
             }
         }

@@ -11,4 +11,5 @@ public sealed record DependencyBrief(
     IReadOnlyList<BusMapGroup> BusChannels,
     SharedDatabaseBrief SharedDatabase,
     int? BusChannelsOmitted = null,
-    IReadOnlyList<PackageLink>? Packages = null);
+    IReadOnlyList<PackageLink>? Packages = null,
+    int? PackagesOmitted = null);

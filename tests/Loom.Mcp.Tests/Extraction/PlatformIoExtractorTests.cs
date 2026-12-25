@@ -164,14 +164,56 @@ public class PlatformIoExtractorTests
     }
 
     [Fact]
-    public void A_folder_that_already_has_a_unit_is_left_alone()
+    public void Sign_in_details_in_a_library_address_are_never_recorded()
+    {
+        var facts = Run(new()
+        {
+            ["hub/platformio.ini"] = """
+                [secrets]
+                token = SECRET123
+                [env:x]
+                board = b
+                lib_deps =
+                    https://${secrets.token}@github.com/acme/a.git
+                    git+https://bob:hunter2@github.com/acme/b.git#v1
+                    https://github.com/acme/c.git?access_token=abc123
+                """,
+        });
+
+        facts.Meta.Should().ContainSingle().Which.Value.Should().Be(
+            "hub: board b; libraries: https://github.com/acme/a.git, git+https://github.com/acme/b.git#v1, https://github.com/acme/c.git");
+    }
+
+    [Fact]
+    public void Build_flags_cannot_be_pulled_into_a_recorded_setting()
+    {
+        var facts = Run(new() { ["hub/platformio.ini"] = "[env:x]\nboard = ${env:x.build_flags}\nbuild_flags = -D KEY=hunter2" });
+
+        facts.Meta.Should().OnlyContain(m => !m.Value.Contains("hunter2", StringComparison.Ordinal));
+        facts.Units.Should().OnlyContain(u => !u.Workload.Contains("hunter2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_value_that_repeats_itself_does_not_grow_without_end()
+    {
+        var repeated = string.Concat(Enumerable.Repeat("${env:x.board}", 60));
+
+        var facts = Run(new() { ["hub/platformio.ini"] = $"[env:x]\nboard = {repeated}" });
+
+        facts.Units.Should().ContainSingle().Which.Workload.Length.Should().BeLessThan(100_000);
+    }
+
+    [Fact]
+    public void A_folder_that_already_has_a_unit_keeps_it_and_is_still_marked_as_firmware()
     {
         var facts = new RepoFacts { Name = "farm" };
         facts.Units.Add(new DeploymentUnitFact("sim", "container", "container", "sim", "sim/Dockerfile", ["sim"]));
 
         new PlatformIoExtractor().Extract(new FakeRepoFiles(new Dictionary<string, string> { ["sim/platformio.ini"] = CubeCell }), facts);
 
-        facts.Units.Should().ContainSingle();
+        facts.Units.Should().ContainSingle().Which.Platform.Should().Be("container");
+        facts.Hosting.Should().ContainSingle().Which.Kind.Should().Be("firmware");
+        facts.Meta.Should().ContainSingle();
     }
 
     [Fact]

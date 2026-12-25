@@ -58,7 +58,7 @@ public static class RepoTools
         ICatalogueReader catalogue,
         [Description("Exact repo name.")] string name,
         [Description("How many of the repos sharing database objects to list, most shared first. Default 15.")] int topSharedRepos = DependencyBriefBuilder.DefaultTopRepos,
-        [Description("How many Service Bus channels to list, busiest first (up to 10 participants each). Default 6; 0 lists all. busChannelsOmitted says how many were left out; catalogue_get_servicebus_map has the rest.")] int topBusChannels = DependencyBriefBuilder.DefaultTopChannels,
+        [Description("How many Service Bus channels to list, busiest first (up to 10 participants each). Default 6; 0 lists all. busChannelsOmitted says how many were left out; catalogue_get_servicebus_map has the rest. NuGet package links are capped at 20; packagesOmitted says how many were left out.")] int topBusChannels = DependencyBriefBuilder.DefaultTopChannels,
         [Description("Set true to also list every shared database object row. This can be thousands of rows; prefer catalogue_find_database_usage.")] bool allDatabaseObjects = false,
         CancellationToken cancellationToken = default)
     {

@@ -6,7 +6,8 @@ namespace Loom.Mcp.Core.Extraction;
 /// <summary>
 /// Gives a type name used in one C# file its namespace, when the repo's own source proves it: a using alias, or a
 /// single declaration the file can see. A type from a package stays as written, because a using does not say which
-/// namespace holds it. Every file must be added before any name is resolved.
+/// namespace holds it. A short qualifier such as Events.OrderCreated may be only part of a namespace, or an outer class,
+/// so without proof it is dropped. Every file must be added before any name is resolved.
 /// </summary>
 public sealed partial class TypeNameResolver
 {
@@ -43,16 +44,23 @@ public sealed partial class TypeNameResolver
 
     public string Resolve(string written, string text)
     {
-        var name = written.StartsWith(Global, StringComparison.Ordinal) ? written[Global.Length..] : written;
-        var alias = AliasRegex().Matches(text).FirstOrDefault(m => m.Groups[1].Value == name);
+        var global = written.StartsWith(Global, StringComparison.Ordinal);
+        var name = global ? written[Global.Length..] : written;
+
+        // An alias can stand for the whole type or for the namespace in front of it.
+        var dot = name.IndexOf('.', StringComparison.Ordinal);
+        var head = dot < 0 ? name : name[..dot];
+        var alias = AliasRegex().Matches(text).FirstOrDefault(m => m.Groups[1].Value == head);
         if (alias is not null)
         {
-            return alias.Groups[2].Value;
+            return alias.Groups[2].Value + name[head.Length..];
         }
 
+        // Written out in full: global:: says so, and so do three or more parts.
+        var asWritten = global || name.Count(c => c == '.') != 1 ? name : MessageTypeName.WithoutNamespace(name);
         if (!_declared.TryGetValue(MessageTypeName.WithoutNamespace(name), out var declared))
         {
-            return name;
+            return asWritten;
         }
 
         var visible = VisibleNamespaces(text);
@@ -60,7 +68,7 @@ public sealed partial class TypeNameResolver
             ? declared.Where(d => d == name || d.EndsWith("." + name, StringComparison.Ordinal))
             : declared.Where(d => visible.Contains(d[..d.LastIndexOf('.')]));
         var found = matches.Take(2).ToList();
-        return found.Count == 1 ? found[0] : name;
+        return found.Count == 1 ? found[0] : asWritten;
     }
 
     // The file's usings, the repo's global usings, and the file's own namespaces with their parents.
