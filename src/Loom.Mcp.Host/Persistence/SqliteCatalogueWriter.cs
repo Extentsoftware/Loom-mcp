@@ -62,8 +62,8 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
             "INSERT INTO Endpoints (Repo, Visibility, Method, Route, SourceFile, Line) VALUES (@Repo, @Visibility, @Method, @Route, @SourceFile, @Line)",
             result.Repos.SelectMany(r => r.Endpoints.Select(e => new { Repo = r.Name, e.Visibility, e.Method, e.Route, e.SourceFile, e.Line })), ct);
         await Run(connection, transaction,
-            "INSERT INTO ClientCalls (Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence) VALUES (@Repo, @ClientType, @Method, @Route, @ConfigSection, @SourceFile, @Line, @Problem, @TargetRepo, @TargetRoute, @TargetEvidence)",
-            result.Repos.SelectMany(r => r.ClientCalls.Select(c => new { Repo = r.Name, c.ClientType, c.Method, c.Route, c.ConfigSection, c.SourceFile, c.Line, c.Problem, c.TargetRepo, c.TargetRoute, c.TargetEvidence })), ct);
+            "INSERT INTO ClientCalls (Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence, TargetConfidence) VALUES (@Repo, @ClientType, @Method, @Route, @ConfigSection, @SourceFile, @Line, @Problem, @TargetRepo, @TargetRoute, @TargetEvidence, @TargetConfidence)",
+            result.Repos.SelectMany(r => r.ClientCalls.Select(c => new { Repo = r.Name, c.ClientType, c.Method, c.Route, c.ConfigSection, c.SourceFile, c.Line, c.Problem, c.TargetRepo, c.TargetRoute, c.TargetEvidence, c.TargetConfidence })), ct);
         await Run(connection, transaction,
             "INSERT INTO DbAccess (Repo, ObjectType, ObjectName, Operation, SourceFile) VALUES (@Repo, @ObjectType, @ObjectName, @Operation, @SourceFile)",
             result.Repos.SelectMany(r => r.DbAccess.Select(d => new { Repo = r.Name, d.ObjectType, d.ObjectName, d.Operation, d.SourceFile })), ct);
@@ -71,8 +71,8 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
             "INSERT INTO BusLinks (Repo, Direction, Topic, Subscription, MessageType, SourceFile) VALUES (@Repo, @Direction, @Topic, @Subscription, @MessageType, @SourceFile)",
             result.Repos.SelectMany(r => r.BusLinks.Select(b => new { Repo = r.Name, b.Direction, b.Topic, b.Subscription, b.MessageType, b.SourceFile })), ct);
         await Run(connection, transaction,
-            "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile)",
-            result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile })), ct);
+            "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile, Line, ResolvedBy, Candidates) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile, @Line, @ResolvedBy, @Candidates)",
+            result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile, s.Line, s.ResolvedBy, s.Candidates })), ct);
         await Run(connection, transaction,
             "INSERT INTO Packages (Repo, Direction, Name, Version, SourceFile) VALUES (@Repo, @Direction, @Name, @Version, @SourceFile)",
             result.Repos.SelectMany(r => r.Packages.Select(x => new { Repo = r.Name, x.Direction, x.Name, x.Version, x.SourceFile })), ct);

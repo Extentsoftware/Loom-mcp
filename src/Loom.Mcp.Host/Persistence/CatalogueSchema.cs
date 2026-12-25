@@ -30,7 +30,7 @@ public static class CatalogueSchema
         CREATE TABLE IF NOT EXISTS ClientCalls (
             Repo TEXT NOT NULL COLLATE NOCASE, ClientType TEXT NOT NULL, Method TEXT NOT NULL, Route TEXT NULL,
             ConfigSection TEXT NULL, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL, Problem TEXT NULL,
-            TargetRepo TEXT NULL COLLATE NOCASE, TargetRoute TEXT NULL, TargetEvidence TEXT NULL);
+            TargetRepo TEXT NULL COLLATE NOCASE, TargetRoute TEXT NULL, TargetEvidence TEXT NULL, TargetConfidence TEXT NULL);
         CREATE TABLE IF NOT EXISTS DbAccess (
             Repo TEXT NOT NULL COLLATE NOCASE, ObjectType TEXT NOT NULL, ObjectName TEXT NOT NULL COLLATE NOCASE,
             Operation TEXT NOT NULL, SourceFile TEXT NOT NULL);
@@ -39,7 +39,8 @@ public static class CatalogueSchema
             Subscription TEXT NULL, MessageType TEXT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS ServiceLinks (
             Repo TEXT NOT NULL COLLATE NOCASE, ConfigKey TEXT NOT NULL, Url TEXT NOT NULL,
-            TargetRepo TEXT NULL COLLATE NOCASE, SourceFile TEXT NOT NULL);
+            TargetRepo TEXT NULL COLLATE NOCASE, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL DEFAULT 0,
+            ResolvedBy TEXT NULL, Candidates TEXT NULL);
         CREATE TABLE IF NOT EXISTS Packages (
             Repo TEXT NOT NULL COLLATE NOCASE, Direction TEXT NOT NULL, Name TEXT NOT NULL COLLATE NOCASE, Version TEXT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS RepoMeta (

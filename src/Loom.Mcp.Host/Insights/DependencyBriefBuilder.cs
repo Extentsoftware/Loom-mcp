@@ -1,3 +1,4 @@
+using Loom.Mcp.Core.Model;
 using Loom.Mcp.Host.Persistence.Views;
 
 namespace Loom.Mcp.Host.Insights;
@@ -11,12 +12,15 @@ public static class DependencyBriefBuilder
     private const int ExamplesPerRepo = 5;
     private const int SummaryLength = 140;
     private const int PackageLinks = 20;
+    private const int EvidencePerCaller = 3;
 
     public static DependencyBrief Build(DependencyView view, IReadOnlyDictionary<string, string?> summaries, int topRepos = DefaultTopRepos, bool allObjects = false, int topChannels = DefaultTopChannels)
     {
         var callers = view.CalledBy
             .GroupBy(c => c.Repo, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new CallerBrief(g.Key, Shorten(summaries.GetValueOrDefault(g.Key)), [.. g.Select(c => c.ConfigKey).Distinct(StringComparer.Ordinal)]))
+            .Select(g => new CallerBrief(g.Key, Shorten(summaries.GetValueOrDefault(g.Key)), [.. g.Select(c => c.ConfigKey).Distinct(StringComparer.Ordinal)],
+                g.Any(c => LinkResolution.ConfidenceOf(c.ResolvedBy) == LinkResolution.Certain) ? LinkResolution.Certain : g.Select(c => LinkResolution.ConfidenceOf(c.ResolvedBy)).FirstOrDefault(c => c is not null),
+                [.. g.Select(c => LinkResolution.Evidence(c.SourceFile, c.Line, c.ResolvedBy)).OfType<string>().Distinct(StringComparer.Ordinal).Take(EvidencePerCaller)]))
             .ToList();
         var channels = topChannels <= 0 ? view.BusChannels : [.. view.BusChannels
             .OrderByDescending(c => c.Publishers.Count + c.ProbablePublishers.Count + c.Consumers.Count)

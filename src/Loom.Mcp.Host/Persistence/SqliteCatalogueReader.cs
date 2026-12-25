@@ -43,7 +43,9 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             .Select(r => r.ToEndpointFact())
             .ToList();
         var busLinks = await Query<BusLinkFact>(connection, "SELECT Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks WHERE Repo = @name ORDER BY Direction, Topic, MessageType", p, cancellationToken);
-        var serviceLinks = await Query<ServiceLinkFact>(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken);
+        var serviceLinks = (await QueryRows(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile, Line, ResolvedBy, Candidates FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken))
+            .Select(r => r.ToServiceLinkFact())
+            .ToList();
         var dbRows = (await QueryRows(connection, "SELECT ObjectType, ObjectName, Operation, SourceFile FROM DbAccess WHERE Repo = @name", p, cancellationToken))
             .Select(r => new DbAccessFact(RowReader.Text(r, "ObjectType"), RowReader.Text(r, "ObjectName"), RowReader.Text(r, "Operation"), RowReader.Text(r, "SourceFile")))
             .ToList();
@@ -121,7 +123,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
     public async Task<IReadOnlyList<BusMapGroup>> GetBusMapAsync(string? text, CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
-        var rows = await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType FROM BusLinks", null, cancellationToken);
+        var rows = await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks", null, cancellationToken);
         var groups = BusMapBuilder.Build(rows);
         return string.IsNullOrWhiteSpace(text) ? groups : [.. groups.Where(g => Mentions(g, text))];
     }
@@ -136,11 +138,11 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         }
 
         var p = new { name };
-        var busRows = await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType FROM BusLinks", null, cancellationToken);
+        var busRows = await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks", null, cancellationToken);
         return new DependencyView(
             name,
-            await Query<ServiceLinkFact>(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken),
-            await Query<InboundLink>(connection, "SELECT Repo, ConfigKey, Url FROM ServiceLinks WHERE TargetRepo = @name ORDER BY Repo", p, cancellationToken),
+            [.. (await QueryRows(connection, "SELECT ConfigKey, Url, TargetRepo, SourceFile, Line, ResolvedBy, Candidates FROM ServiceLinks WHERE Repo = @name ORDER BY ConfigKey", p, cancellationToken)).Select(r => r.ToServiceLinkFact())],
+            [.. (await QueryRows(connection, "SELECT Repo, ConfigKey, Url, SourceFile, Line, ResolvedBy FROM ServiceLinks WHERE TargetRepo = @name ORDER BY Repo", p, cancellationToken)).Select(r => r.ToInboundLink())],
             [.. BusMapBuilder.Build(busRows).Where(g => Participants(g).Any(x => x.Repo.Equals(name, StringComparison.OrdinalIgnoreCase)))],
             await Query<SharedDbObject>(connection, SharedDbSql, p, cancellationToken),
             [.. PackageLinkResolver.Resolve(await PackagesAsync(connection, cancellationToken))
@@ -171,12 +173,12 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var repos = await connection.QueryAsync<string>(new CommandDefinition("SELECT Name FROM Repos ORDER BY Name", cancellationToken: cancellationToken));
         return new EstateData(
             [.. repos],
-            await Query<EstateLink>(connection, "SELECT Repo, TargetRepo, ConfigKey, SourceFile FROM ServiceLinks", null, cancellationToken),
-            await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType FROM BusLinks", null, cancellationToken),
-            await Query<EstateDbUse>(connection, "SELECT DISTINCT Repo, ObjectType, ObjectName, Operation FROM DbAccess", null, cancellationToken),
+            [.. (await QueryRows(connection, "SELECT Repo, TargetRepo, ConfigKey, SourceFile, Line, ResolvedBy, Candidates FROM ServiceLinks", null, cancellationToken)).Select(r => r.ToEstateLink())],
+            await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks", null, cancellationToken),
+            [.. (await QueryRows(connection, "SELECT Repo, ObjectType, ObjectName, Operation, COALESCE(MIN(CASE WHEN SourceFile LIKE '%.cs' OR SourceFile LIKE '%.sql' THEN SourceFile END), MIN(SourceFile)) AS SourceFile FROM DbAccess GROUP BY Repo, ObjectType, ObjectName, Operation", null, cancellationToken)).Select(r => r.ToEstateDbUse())],
             await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken),
             await PackagesAsync(connection, cancellationToken),
-            [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
+            [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence, TargetConfidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
                 .Select(r => r.ToEstateClientCall())]);
     }
 

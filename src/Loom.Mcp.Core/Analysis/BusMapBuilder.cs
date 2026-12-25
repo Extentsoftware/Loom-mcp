@@ -1,3 +1,4 @@
+
 using Loom.Mcp.Core.Model;
 
 namespace Loom.Mcp.Core.Analysis;
@@ -94,8 +95,10 @@ public static class BusMapBuilder
 
     private static List<BusParticipant> Participants(List<BusMapRow> rows, string direction) =>
         [.. rows.Where(r => r.Direction == direction)
-            .Select(r => new BusParticipant(r.Repo, r.Subscription))
-            .Distinct()
+            .GroupBy(r => (r.Repo, r.Subscription))
+            // Code is better proof than configuration, so it is the file shown.
+            .Select(g => new BusParticipant(g.Key.Repo, g.Key.Subscription,
+                g.Select(r => r.SourceFile).Where(f => f is not null).OrderBy(f => LinkResolution.ConfidenceOfFile(f) == LinkResolution.Certain ? 0 : 1).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault()))
             .OrderBy(p => p.Repo, StringComparer.OrdinalIgnoreCase)];
 
     private static List<string> NodesOf(BusMapRow row, HashSet<string> ambiguous)

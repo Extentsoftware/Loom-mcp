@@ -44,8 +44,8 @@ All read-only.
 | `catalogue_get_servicebus_map(text?)` | who publishes and subscribes to a topic or message type |
 | `catalogue_search(text, limit?)` | free text across all of the above |
 | `catalogue_list_systems()` | repos grouped into systems (by name prefix, probable) with links between systems |
-| `catalogue_get_impact(kind, name)` | what is affected if a repo, table, topic, message type, endpoint or package changes. For an endpoint, matched client calls carry file and line |
-| `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream |
+| `catalogue_get_impact(kind, name)` | what is affected if a repo, table, topic, message type, endpoint or package changes. Items carry confidence and evidence; notes give the scan's age and failures |
+| `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream, each with its evidence |
 | `catalogue_compare_repos(a, b)` | two repos side by side: shared tables, topics, dependencies, hosting |
 | `catalogue_get_recent_changes(repo?, limit?)` | what changed between scans |
 | `catalogue_get_pipeline_status(repo?, stage?)` | latest deployment per pipeline in DEV, UAT, ALT, PDN (live from Azure DevOps) |
@@ -69,6 +69,23 @@ Other calls are kept with the reason they could not be matched, and the answer l
 
 Not read yet: clients registered by name or in another repo (such as a shared client package), paths built by helper
 methods, and a section that holds URLs for several services.
+
+### How far to trust a link
+
+Impact and trace answers carry a confidence and the file each relationship was read from.
+
+| How an HTTP link was matched | Confidence |
+|---|---|
+| The URL names a Helm chart's own service (`service-name`) | certain |
+| Several charts have that service name and the nearest was taken (`nearest-service-name`) | probable |
+| A gateway path segment, or the host name, names the repo (`gateway-path`, `host-name`) | probable |
+| Only the settings section name resembles the repo (`section-name`) | probable, and the weakest: an outside address can be tied to a similarly named repo |
+
+A link that fits several repos has no target; impact on any of them says so and names the others. A client call is only
+as certain as the link that picked its target, and probable if part of the base path had to be dropped to match. A shared
+table is matched by name alone, so it is probable. For Service Bus, a link with both ends read from code is certain; one with an end
+named only in configuration is probable. Impact answers end with when the last scan ran and which repos failed, so that
+"nothing found" is not read as "safe". The commit that was scanned is not recorded yet.
 
 ### Deployments inside a repo
 

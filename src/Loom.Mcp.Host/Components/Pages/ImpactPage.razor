@@ -1,4 +1,5 @@
 @page "/impact"
+@using Loom.Mcp.Host.Insights
 @inject ICatalogueReader Reader
 
 <MudText Typo="Typo.h4" GutterBottom="true">Impact and flow</MudText>
@@ -42,7 +43,7 @@ else if (_kind == "trace")
         @if (_steps.Count > 40) { <MudText Class="muted small">The diagram shows the first 40 of @_steps.Count hops; lower the number of hops to see less. The table lists all of them.</MudText> }
         <Mermaid Code="@EstateDiagrams.Flow(_text.Trim(), _steps.Take(40).ToList())" />
         <MudSimpleTable Dense="true" Hover="true" Striped="true">
-            <thead><tr><th>Hop</th><th>From</th><th></th><th>To</th><th>How</th></tr></thead>
+            <thead><tr><th>Hop</th><th>From</th><th></th><th>To</th><th>How</th><th>Evidence</th></tr></thead>
             <tbody>
             @foreach (var s in _steps)
             {
@@ -52,6 +53,7 @@ else if (_kind == "trace")
                     <td>→</td>
                     <td><MudLink Href="@($"repo/{Uri.EscapeDataString(s.To)}")">@s.To</MudLink></td>
                     <td>@s.Via <span class="muted mono">@s.Detail</span>@(s.Probable ? " (probable)" : null)</td>
+                    <td class="muted mono">@s.Evidence</td>
                 </tr>
             }
             </tbody>
@@ -83,6 +85,7 @@ else if (_impact is not null)
     private EstateData? _estate;
     private IReadOnlyList<string> _repos = [];
     private ImpactResult? _impact;
+    private IReadOnlyList<string> _coverage = [];
     private IReadOnlyList<FlowStep> _steps = [];
 
     [SupplyParameterFromQuery(Name = "kind")]
@@ -117,6 +120,7 @@ else if (_impact is not null)
     protected override async Task OnInitializedAsync()
     {
         _estate = await Reader.GetEstateAsync(CancellationToken.None);
+        _coverage = CoverageNotes.For(await Reader.GetScanStatusAsync(CancellationToken.None), DateTimeOffset.UtcNow);
         _repos = _estate.Repos;
         _kind = KindQuery is "repo" or "table" or "topic" or "message" or "endpoint" or "package" or "trace" ? KindQuery : "repo";
         _text = TextQuery ?? string.Empty;
@@ -137,7 +141,8 @@ else if (_impact is not null)
             }
             else
             {
-                _impact = ImpactAnalyzer.Analyze(_estate, _kind, text);
+                var impact = ImpactAnalyzer.Analyze(_estate, _kind, text);
+                _impact = impact with { Notes = [.. impact.Notes, .. _coverage] };
             }
         }
 

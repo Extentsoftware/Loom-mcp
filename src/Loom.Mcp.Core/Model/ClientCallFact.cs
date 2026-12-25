@@ -14,4 +14,5 @@ public sealed record ClientCallFact(
     string? Problem = null,
     string? TargetRepo = null,
     string? TargetRoute = null,
-    string? TargetEvidence = null);
+    string? TargetEvidence = null,
+    string? TargetConfidence = null);

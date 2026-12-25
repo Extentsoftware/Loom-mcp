@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Loom.Mcp.Core.Model;
@@ -31,8 +33,9 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
         var settingsFiles = files.Paths.Where(IsAppSettings);
         foreach (var path in settingsFiles)
         {
-            var leaves = Flatten(files.ReadText(path));
-            AddServiceLinks(leaves, path, facts);
+            var text = files.ReadText(path);
+            var leaves = Flatten(text);
+            AddServiceLinks(leaves, LinesOf(leaves.Count > 0 ? text : null), path, facts);
             AddDatabases(leaves, path, facts);
             AddBusLinks(leaves, path, facts);
         }
@@ -100,7 +103,59 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
         }
     }
 
-    private static void AddServiceLinks(List<(string Path, string Value)> leaves, string file, RepoFacts facts)
+    // The line of each string value, by the same path Flatten gives it. Only called for JSON that already parsed.
+    private static Dictionary<string, int> LinesOf(string? json)
+    {
+        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (json is null)
+        {
+            return lines;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(json.TrimStart('\uFEFF'));
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        var open = new Stack<(string Path, int Next, bool Array)>();
+        var property = string.Empty;
+        var line = 1;
+        var counted = 0;
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.PropertyName)
+            {
+                property = reader.GetString() ?? string.Empty;
+                continue;
+            }
+
+            if (reader.TokenType is JsonTokenType.EndObject or JsonTokenType.EndArray)
+            {
+                open.Pop();
+                continue;
+            }
+
+            var path = string.Empty;
+            if (open.TryPop(out var parent))
+            {
+                var name = parent.Array ? parent.Next.ToString(CultureInfo.InvariantCulture) : property;
+                path = parent.Path.Length == 0 ? name : $"{parent.Path}:{name}";
+                open.Push((parent.Path, parent.Next + 1, parent.Array));
+            }
+
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            {
+                open.Push((path, 0, reader.TokenType == JsonTokenType.StartArray));
+            }
+            else if (reader.TokenType == JsonTokenType.String)
+            {
+                line += bytes.AsSpan(counted, (int)reader.TokenStartIndex - counted).Count((byte)'\n');
+                counted = (int)reader.TokenStartIndex;
+                lines[path] = line;
+            }
+        }
+
+        return lines;
+    }
+
+    private static void AddServiceLinks(List<(string Path, string Value)> leaves, Dictionary<string, int> lines, string file, RepoFacts facts)
     {
         foreach (var (path, value) in leaves)
         {
@@ -110,7 +165,7 @@ public sealed partial class AppSettingsExtractor : IDiscoveryPlugin
                 && !DataStoreExtractor.IsNonSqlSection(path)
                 && !IsListenAddress(path, value))
             {
-                facts.ServiceLinks.Add(new ServiceLinkFact(path, value, null, file));
+                facts.ServiceLinks.Add(new ServiceLinkFact(path, value, null, file, lines.GetValueOrDefault(path)));
             }
         }
     }

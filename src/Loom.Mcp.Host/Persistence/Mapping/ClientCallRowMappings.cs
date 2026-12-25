@@ -24,5 +24,6 @@ internal static class ClientCallRowMappings
             RowReader.OptionalText(row, "Problem"),
             RowReader.OptionalText(row, "TargetRepo"),
             RowReader.OptionalText(row, "TargetRoute"),
-            RowReader.OptionalText(row, "TargetEvidence")));
+            RowReader.OptionalText(row, "TargetEvidence"),
+            RowReader.OptionalText(row, "TargetConfidence")));
 }

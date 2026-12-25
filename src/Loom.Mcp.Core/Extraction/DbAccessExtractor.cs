@@ -52,6 +52,11 @@ public sealed partial class DbAccessExtractor : IDiscoveryPlugin
                 continue;
             }
 
+            if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                text = SourceText.WithoutComments(text);
+            }
+
             if (owner)
             {
                 AddOwned(text, path, found);
