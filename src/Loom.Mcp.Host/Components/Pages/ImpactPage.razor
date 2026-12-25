@@ -95,7 +95,7 @@ else if (_impact is not null)
     {
         "table" => _estate.DbUses.Where(d => d.ObjectType != "database" && !d.ObjectName.StartsWith('(')).Select(d => d.ObjectName),
         "topic" => _estate.BusRows.Select(b => b.Topic).OfType<string>(),
-        "message" => _estate.BusRows.Select(b => b.MessageType).OfType<string>(),
+        "message" => BusMapBuilder.Build(_estate.BusRows).SelectMany(g => g.MessageTypes),
         "endpoint" => _estate.Endpoints.Select(e => e.Route),
         "package" => _estate.Packages.Where(p => p.Direction != "uses").Select(p => p.Name),
         _ => _estate.Repos,

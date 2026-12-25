@@ -1,3 +1,5 @@
+using Loom.Mcp.Core.Model;
+
 namespace Loom.Mcp.Core.Analysis;
 
 /// <summary>Answers "what do I need to check if I change this?" for a repo, table, topic, message type or endpoint route.</summary>
@@ -108,8 +110,15 @@ public static class ImpactAnalyzer
 
     private static ImpactResult ForChannel(EstateData data, string name, bool topic)
     {
-        var groups = BusMapBuilder.Build(data.BusRows)
-            .Where(g => (topic ? g.Topics : g.MessageTypes).Any(t => t.Contains(name, StringComparison.OrdinalIgnoreCase))).ToList();
+        var channels = BusMapBuilder.Build(data.BusRows);
+        List<BusMapGroup> Named(string text) =>
+            [.. channels.Where(g => (topic ? g.Topics : g.MessageTypes).Any(t => t.Contains(text, StringComparison.OrdinalIgnoreCase)))];
+        var groups = Named(name);
+        if (groups.Count == 0 && !topic)
+        {
+            // A channel shows a type by its short name unless two namespaces share it.
+            groups = Named(MessageTypeName.WithoutNamespace(name));
+        }
         var items = new List<ImpactItem>();
         foreach (var g in groups)
         {

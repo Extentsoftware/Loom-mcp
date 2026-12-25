@@ -57,4 +57,44 @@ public class BusMapBuilderTests
     {
         BusMapBuilder.Build([new BusMapRow("a", "publishes", null, null, null)]).Should().BeEmpty();
     }
+
+    [Fact]
+    public void A_bare_type_joins_the_only_namespace_known_for_it()
+    {
+        var group = BusMapBuilder.Build(
+        [
+            new BusMapRow("a", "publishes", null, null, "Acme.Contracts.OrderCreated"),
+            new BusMapRow("b", "consumes", null, null, "OrderCreated"),
+        ]).Should().ContainSingle().Subject;
+
+        group.MessageTypes.Should().Equal("OrderCreated");
+    }
+
+    [Fact]
+    public void The_same_name_in_two_namespaces_is_two_channels_and_a_bare_name_joins_neither()
+    {
+        var groups = BusMapBuilder.Build(
+        [
+            new BusMapRow("shop", "publishes", null, null, "Shop.OrderCreated"),
+            new BusMapRow("billing", "consumes", null, null, "Shop.OrderCreated"),
+            new BusMapRow("depot", "publishes", null, null, "Depot.OrderCreated"),
+            new BusMapRow("unknown", "consumes", null, null, "OrderCreated"),
+        ]);
+
+        groups.SelectMany(g => g.MessageTypes).Should().BeEquivalentTo("Depot.OrderCreated", "OrderCreated", "Shop.OrderCreated");
+        groups.Single(g => g.MessageTypes.Contains("Shop.OrderCreated")).Consumers.Select(p => p.Repo).Should().Equal("billing");
+        groups.Single(g => g.MessageTypes.Contains("Depot.OrderCreated")).Consumers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_shared_topic_still_joins_types_from_different_namespaces()
+    {
+        var groups = BusMapBuilder.Build(
+        [
+            new BusMapRow("shop", "configured", "orders", null, "Shop.OrderCreated"),
+            new BusMapRow("depot", "configured", "orders", null, "Depot.OrderCreated"),
+        ]);
+
+        groups.Should().ContainSingle().Which.MessageTypes.Should().Equal("Depot.OrderCreated", "Shop.OrderCreated");
+    }
 }

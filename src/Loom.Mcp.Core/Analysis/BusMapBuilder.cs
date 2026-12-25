@@ -1,18 +1,23 @@
+using Loom.Mcp.Core.Model;
+
 namespace Loom.Mcp.Core.Analysis;
 
 /// <summary>
 /// Groups bus rows into channels. A row that names both a topic and a message type ties them together,
 /// so a consumer found by message type in code and a topic found in appsettings land in the same group.
+/// Types match on their short name, unless that name is declared in more than one namespace across the estate:
+/// then each namespace is its own type, and a bare mention of the name joins neither.
 /// </summary>
 public static class BusMapBuilder
 {
     public static IReadOnlyList<BusMapGroup> Build(IEnumerable<BusMapRow> rows)
     {
         var all = rows.ToList();
+        var ambiguous = AmbiguousNames(all);
         var parent = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in all)
         {
-            var nodes = NodesOf(row);
+            var nodes = NodesOf(row, ambiguous);
             foreach (var node in nodes)
             {
                 parent.TryAdd(node, node);
@@ -26,9 +31,9 @@ public static class BusMapBuilder
 
         var publishingRepos = all.Where(r => r.Direction == "publishes").Select(r => r.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return all
-            .Where(r => NodesOf(r).Count > 0)
-            .GroupBy(r => Find(parent, NodesOf(r)[0]), StringComparer.Ordinal)
-            .Select(g => ToGroup(g.ToList(), publishingRepos))
+            .Where(r => NodesOf(r, ambiguous).Count > 0)
+            .GroupBy(r => Find(parent, NodesOf(r, ambiguous)[0]), StringComparer.Ordinal)
+            .Select(g => ToGroup(g.ToList(), publishingRepos, ambiguous))
             .OrderBy(SortKey, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -43,7 +48,29 @@ public static class BusMapBuilder
         return group.MessageTypes.Count > 0 ? group.MessageTypes[0] : string.Empty;
     }
 
-    private static BusMapGroup ToGroup(List<BusMapRow> rows, HashSet<string> publishingRepos)
+    private static HashSet<string> AmbiguousNames(List<BusMapRow> rows) =>
+        rows.Select(r => r.MessageType)
+            .Where(t => t is not null && t.Contains('.', StringComparison.Ordinal))
+            .Select(t => t!)
+            .Distinct(StringComparer.Ordinal)
+            .GroupBy(MessageTypeName.WithoutNamespace, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+    // The name a type is matched and shown by: short, unless only the namespace tells two types apart.
+    private static string? TypeKey(string? type, HashSet<string> ambiguous)
+    {
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            return null;
+        }
+
+        var name = MessageTypeName.WithoutNamespace(type);
+        return ambiguous.Contains(name) ? type : name;
+    }
+
+    private static BusMapGroup ToGroup(List<BusMapRow> rows, HashSet<string> publishingRepos, HashSet<string> ambiguous)
     {
         var publishers = Participants(rows, "publishes");
         var consumers = Participants(rows, "consumes");
@@ -53,7 +80,7 @@ public static class BusMapBuilder
 
         return new BusMapGroup(
             Distinct(rows.Select(r => r.Topic)),
-            Distinct(rows.Select(r => r.MessageType)),
+            Distinct(rows.Select(r => TypeKey(r.MessageType, ambiguous))),
             publishers,
             [.. configured.Where(p => publishingRepos.Contains(p.Repo))],
             consumers,
@@ -71,7 +98,7 @@ public static class BusMapBuilder
             .Distinct()
             .OrderBy(p => p.Repo, StringComparer.OrdinalIgnoreCase)];
 
-    private static List<string> NodesOf(BusMapRow row)
+    private static List<string> NodesOf(BusMapRow row, HashSet<string> ambiguous)
     {
         var nodes = new List<string>(2);
         if (!string.IsNullOrWhiteSpace(row.Topic))
@@ -79,9 +106,10 @@ public static class BusMapBuilder
             nodes.Add("t:" + row.Topic.ToUpperInvariant());
         }
 
-        if (!string.IsNullOrWhiteSpace(row.MessageType))
+        var type = TypeKey(row.MessageType, ambiguous);
+        if (type is not null)
         {
-            nodes.Add("m:" + row.MessageType);
+            nodes.Add("m:" + type);
         }
 
         return nodes;

@@ -1,3 +1,4 @@
+using Loom.Mcp.Core.Model;
 using Loom.Mcp.Host.Persistence.Views;
 
 namespace Loom.Mcp.Host.Insights;
@@ -40,7 +41,7 @@ public static class RepoComparer
         d.DbAccess.Where(x => x.ObjectType != "database" && !x.ObjectName.StartsWith('(')).Select(x => x.ObjectName).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static HashSet<string> Topics(RepoDetail d) =>
-        d.BusLinks.Select(x => x.Topic ?? x.MessageType).Where(x => x is not null).Select(x => x!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        d.BusLinks.Select(x => x.Topic ?? (x.MessageType is null ? null : MessageTypeName.WithoutNamespace(x.MessageType))).Where(x => x is not null).Select(x => x!).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static HashSet<string> Calls(RepoDetail d) =>
         d.ServiceLinks.Where(x => x.TargetRepo is not null).Select(x => x.TargetRepo!).ToHashSet(StringComparer.OrdinalIgnoreCase);

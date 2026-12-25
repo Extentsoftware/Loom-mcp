@@ -50,6 +50,9 @@ All read-only.
 | `catalogue_get_scan_status()` | last scan time, repo count, failures |
 
 Service Bus channels group topics (from config) with message types (from code) where one place names both.
+Message types match on their short name, unless the estate holds that name in two namespaces: then they are separate
+types, and a mention with no namespace joins neither. A namespace is recorded only when the repo's code proves it
+(written out, a `using` alias, or a declaration in the repo that the file can see).
 `probablePublishers` are repos that name a topic only in config but publish elsewhere in code: likely, not proven.
 
 ### Deployments inside a repo
