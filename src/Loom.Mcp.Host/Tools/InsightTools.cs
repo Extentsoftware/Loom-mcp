@@ -11,6 +11,8 @@ namespace Loom.Mcp.Host.Tools;
 [McpServerToolType]
 public static class InsightTools
 {
+    private const int MaxDiffLength = 2_000_000;
+
     [McpServerTool(Name = "catalogue_list_systems", ReadOnly = true)]
     [Description("Repos grouped into systems by the first word of the name (a probable grouping), with HTTP links and Service Bus channels to other systems. Use it to orient yourself.")]
     public static async Task<IReadOnlyList<SystemGroup>> ListSystemsAsync(ICatalogueReader catalogue, PlatformNaming naming, CancellationToken cancellationToken = default) =>
@@ -27,6 +29,24 @@ public static class InsightTools
         var impact = ImpactAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), kind, name);
         var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
         return impact with { Notes = [.. impact.Notes, .. coverage] };
+    }
+
+    [McpServerTool(Name = "catalogue_analyse_changes", ReadOnly = true)]
+    [Description("What a change may break. Run 'git diff <base>...<head>' in the repo and pass its output. Returns the routes, message fields, tables, settings and packages the diff touches, who depends on each, a suggested rollout order, and the files nothing is known about (not the same as safe).")]
+    public static async Task<ChangeReport> AnalyseChangesAsync(
+        ICatalogueReader catalogue,
+        [Description("Exact repo name the diff is from.")] string repo,
+        [Description("Unified diff text, as git diff prints it.")] string diff,
+        CancellationToken cancellationToken = default)
+    {
+        if (diff.Length > MaxDiffLength)
+        {
+            throw new McpException($"The diff is over {MaxDiffLength:N0} characters. Pass it in parts, for example one folder at a time.");
+        }
+
+        var report = ChangeAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), repo, diff);
+        var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
+        return report with { Notes = [.. report.Notes, .. coverage] };
     }
 
     [McpServerTool(Name = "catalogue_get_message_contract", ReadOnly = true)]
