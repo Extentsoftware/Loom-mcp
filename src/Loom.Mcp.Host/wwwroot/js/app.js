@@ -24,18 +24,41 @@ window.loom = (() => {
     }
   }
 
-  // Wheel zooms around the pointer, drag pans, the buttons zoom and reset.
+  // Wheel zooms around the pointer, drag pans, the buttons zoom and fit. The listeners are added once per box; a
+  // redraw replaces the drawing inside it, so the drawing and buttons are looked up and set up again each time.
   function enablePanZoom(node) {
     const svg = node.querySelector('svg');
-    if (!svg || node.dataset.pz) { return; }
-    node.dataset.pz = '1';
+    if (!svg) { return; }
+    const view = node.loomView || (node.loomView = attachPanZoom(node));
+    const size = svg.viewBox && svg.viewBox.baseVal;
+    if (size && size.width) {
+      svg.style.width = size.width + 'px';
+      svg.style.height = size.height + 'px';
+    }
     svg.style.maxWidth = 'none';
     svg.style.transformOrigin = '0 0';
+    node.appendChild(view.bar);
+    view.fit();
+  }
+
+  function attachPanZoom(node) {
     node.classList.add('pannable');
     let scale = 1, x = 0, y = 0, drag = null;
-    const apply = () => { svg.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const apply = () => {
+      const svg = node.querySelector('svg');
+      if (svg) { svg.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; }
+    };
+    // The whole drawing, centred, and never larger than life.
+    const fit = () => {
+      const svg = node.querySelector('svg');
+      const w = svg ? parseFloat(svg.style.width) : 0, h = svg ? parseFloat(svg.style.height) : 0;
+      scale = w && h ? Math.min(1, (node.clientWidth - 16) / w, (node.clientHeight - 16) / h) : 1;
+      x = w ? Math.max(0, (node.clientWidth - 16 - w * scale) / 2) : 0;
+      y = 0;
+      apply();
+    };
     const zoomAt = (factor, cx, cy) => {
-      const next = Math.min(8, Math.max(0.15, scale * factor));
+      const next = Math.min(8, Math.max(0.05, scale * factor));
       x = cx - (cx - x) * (next / scale);
       y = cy - (cy - y) * (next / scale);
       scale = next;
@@ -72,9 +95,8 @@ window.loom = (() => {
     const mid = () => { const r = node.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
     add('+', 'Zoom in', () => zoomAt(1.3, ...mid()));
     add('−', 'Zoom out', () => zoomAt(1 / 1.3, ...mid()));
-    add('Fit', 'Reset view', () => { scale = 1; x = 0; y = 0; apply(); });
-    node.appendChild(bar);
-    apply();
+    add('Fit', 'Show the whole diagram', fit);
+    return { bar, fit };
   }
 
   return {
