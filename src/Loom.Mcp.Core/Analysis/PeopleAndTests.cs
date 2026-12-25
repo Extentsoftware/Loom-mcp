@@ -10,7 +10,14 @@ public static class PeopleAndTests
     private const int Shown = 3;
 
     public static List<ImpactItem> Annotate(EstateData data, IEnumerable<ImpactItem> items) =>
-        [.. items.Select(i => i with { Owners = OwnersOf(data, i.Repo), Tests = TestsFor(data, i.Repo, i.Evidence) })];
+        [.. items.Select(i => i with { Owners = OwnersOf(data, i.Repo), Tests = TestsFor(data, i.Repo, i.Evidence), ActiveContributors = ContributorsOf(data, i.Repo) })];
+
+    /// <summary>The leading names, in the order the scan ranked them. Who has been active, which is not the same as who owns it.</summary>
+    public static string? ContributorsOf(EstateData data, string repo)
+    {
+        var names = data.Contributors.Where(c => c.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)).Take(Shown).Select(c => c.Contributor.Name).ToList();
+        return names.Count == 0 ? null : string.Join(", ", names);
+    }
 
     public static string? OwnersOf(EstateData data, string repo) => Join(data.Meta
         .Where(m => m.Fact.Kind == Owner && m.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase))

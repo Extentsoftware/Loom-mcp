@@ -50,6 +50,20 @@ public class RepoScannerTests
         result.Failures.Should().ContainSingle().Which.Repo.Should().Be("slow");
     }
 
+    [Fact]
+    public async Task A_repo_whose_history_cannot_be_read_still_scans_and_says_why()
+    {
+        var scanner = new RepoScanner([new ReadmeOnly()]);
+        var source = new Source(Good("a") with { History = (_, _) => throw new HttpRequestException("403") });
+
+        var result = await scanner.ScanAsync(source, TestContext.Current.CancellationToken);
+
+        result.Failures.Should().BeEmpty();
+        var repo = result.Repos.Should().ContainSingle().Subject;
+        repo.Contributors.Should().BeEmpty();
+        repo.Meta.Should().ContainSingle(m => m.Kind == RepoMetaKinds.HistoryNote).Which.Value.Should().Contain("403");
+    }
+
     private sealed class Recorder : IProgress<ScanProgress>
     {
         private readonly List<ScanProgress> _reports = [];

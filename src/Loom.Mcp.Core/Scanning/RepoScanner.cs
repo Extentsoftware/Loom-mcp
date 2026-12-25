@@ -63,6 +63,8 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
                     extractor.Extract(files, facts);
                 }
 
+                await ReadContributorsAsync(handle, facts, cancellationToken);
+
                 // Extractors read the repo's own name; only then does it take its catalogue name.
                 facts.Name = key;
                 repos.Add(facts);
@@ -77,6 +79,30 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         {
             failures.Add(new ScanFailure(key, ex.Message, handle.SourceId));
             return false;
+        }
+    }
+
+    // Who works on a repo is extra: failing to read it must not drop the repo from the catalogue.
+    private static async Task ReadContributorsAsync(RepoHandle handle, RepoFacts facts, CancellationToken cancellationToken)
+    {
+        if (handle.History is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var history = await handle.History(now.AddDays(-ContributorSummary.PeriodDays), cancellationToken);
+            facts.Contributors.AddRange(ContributorSummary.From(history.Commits, now));
+            if (history.Capped)
+            {
+                facts.Meta.Add(new RepoMetaFact(RepoMetaKinds.HistoryNote, $"Only the latest {CommitHistory.Limit} commits were counted.", string.Empty));
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            facts.Meta.Add(new RepoMetaFact(RepoMetaKinds.HistoryNote, $"Commit history could not be read: {ex.Message}", string.Empty));
         }
     }
 

@@ -8,4 +8,7 @@ public sealed record RepoHandle(string Name, string? Url, string? Branch, Func<C
 
     /// <summary>The files come from a clone on this machine, so <see cref="Branch"/> is whatever it has checked out.</summary>
     public bool OnDisk { get; init; }
+
+    /// <summary>Commits on the default branch since a date. Null when the source has no history to give.</summary>
+    public Func<DateTimeOffset, CancellationToken, Task<CommitHistory>>? History { get; init; }
 }

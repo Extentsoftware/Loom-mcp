@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
+using Loom.Mcp.Core.Model;
 using Loom.Mcp.Core.Sources;
 using Loom.Mcp.Host.Options;
 using Microsoft.Extensions.Options;
@@ -31,7 +33,30 @@ public sealed class AzureDevOpsRepoSource(HttpClient http, IOptions<CatalogueOpt
         var name = repo.GetProperty("name").GetString()!;
         var branch = repo.TryGetProperty("defaultBranch", out var b) ? b.GetString()?.Replace("refs/heads/", string.Empty, StringComparison.Ordinal) : null;
         var web = repo.TryGetProperty("webUrl", out var w) ? w.GetString() : null;
-        return new RepoHandle(name, web, branch, ct => DownloadAsync(id, ct));
+        return new RepoHandle(name, web, branch, ct => DownloadAsync(id, ct))
+        {
+            History = (since, ct) => ReadHistoryAsync(id, branch, since, ct),
+        };
+    }
+
+    private async Task<CommitHistory> ReadHistoryAsync(string repositoryId, string? branch, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var version = branch is null ? string.Empty : $"&searchCriteria.itemVersion.version={Uri.EscapeDataString(branch)}";
+        var url = $"https://dev.azure.com/{_ado.Organization}/{_ado.Project}/_apis/git/repositories/{repositoryId}/commits?searchCriteria.fromDate={Uri.EscapeDataString(since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))}{version}&searchCriteria.$top={pageSize}&{ApiVersion}";
+        var commits = new List<CommitFact>();
+        for (var skip = 0; skip < CommitHistory.Limit; skip += pageSize)
+        {
+            var current = $"{url}&searchCriteria.$skip={skip}";
+            var (items, count) = CommitJson.AzureDevOps(await WithRetryAsync(ct => http.GetByteArrayAsync(current, ct), cancellationToken));
+            commits.AddRange(items);
+            if (count < pageSize)
+            {
+                return new CommitHistory(commits);
+            }
+        }
+
+        return new CommitHistory(commits, Capped: true);
     }
 
     private async Task<IRepoFiles> DownloadAsync(string repositoryId, CancellationToken cancellationToken)
