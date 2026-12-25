@@ -14,6 +14,8 @@ public enum DiagramParts
     Cosmos = 64,
     Redis = 128,
     Containers = 256,
+    /// <summary>The other repos on each of this repo's Service Bus topics. Off by default: a shared topic can have dozens.</summary>
+    BusPeers = 512,
     Default = Containers | Callers | Calls | ServiceBus | SqlDatabases | Elasticsearch | Cosmos | Redis,
-    All = Default | SqlObjects,
+    All = Default | SqlObjects | BusPeers,
 }

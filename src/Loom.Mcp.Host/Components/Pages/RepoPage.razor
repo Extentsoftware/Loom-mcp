@@ -145,7 +145,7 @@ else
                 <MudCheckBox T="bool" Label="@option.Label" Value="@_parts.HasFlag(part)" ValueChanged="@(on => TogglePart(part, on))" />
             }
         </MudStack>
-        <Mermaid Code="@MermaidDiagrams.Units(_detail, _dependencies, _unit.Length > 0, _parts)" />
+        <Mermaid Pannable="true" Code="@MermaidDiagrams.Units(_detail, _dependencies, _unit.Length > 0, _parts)" />
     }
 
     <PipelineStatus Repo="@_detail.Summary.Name" />
@@ -267,6 +267,7 @@ else
         (DiagramParts.Callers, "Callers"),
         (DiagramParts.Calls, "Calls"),
         (DiagramParts.ServiceBus, "Service Bus"),
+        (DiagramParts.BusPeers, "Others on those topics"),
         (DiagramParts.SqlDatabases, "SQL databases"),
         (DiagramParts.SqlObjects, "SQL tables and procs"),
         (DiagramParts.Elasticsearch, "Elasticsearch"),

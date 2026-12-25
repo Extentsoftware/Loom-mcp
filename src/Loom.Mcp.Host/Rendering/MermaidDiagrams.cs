@@ -46,7 +46,7 @@ public static class MermaidDiagrams
 
     /// <summary>
     /// One repo with what it deploys inside it (a box per unit, coloured by platform when there is more than one), and what each
-    /// connects to: callers, calls, Service Bus channels with their other participants, and data stores. Parts selects which kinds show.
+    /// connects to: callers, calls, Service Bus channels (with their other participants when asked), and data stores. Parts selects which kinds show.
     /// </summary>
     public static string Units(RepoDetail detail, DependencyView dependencies, bool singleUnit = false, DiagramParts parts = DiagramParts.Default)
     {
@@ -79,7 +79,7 @@ public static class MermaidDiagrams
 
         if (parts.HasFlag(DiagramParts.ServiceBus))
         {
-            AddBus(graph, detail, dependencies, Owners);
+            AddBus(graph, detail, dependencies, Owners, parts.HasFlag(DiagramParts.BusPeers));
         }
 
         if (parts.HasFlag(DiagramParts.Calls))
@@ -123,7 +123,7 @@ public static class MermaidDiagrams
         }
     }
 
-    private static void AddBus(MermaidGraph graph, RepoDetail detail, DependencyView dependencies, Func<string, List<string>> owners)
+    private static void AddBus(MermaidGraph graph, RepoDetail detail, DependencyView dependencies, Func<string, List<string>> owners, bool withPeers)
     {
         var links = detail.BusLinks.Where(l => (l.Topic ?? l.MessageType) is not null)
             .DistinctBy(l => (l.Direction, l.Topic, l.MessageType, l.SourceFile))
@@ -153,7 +153,7 @@ public static class MermaidDiagrams
 
         // The other repos on each channel, so the diagram answers "who consumes this" and not only "what does this touch".
         // The message types shown are the channel's: the tie between one repo and one type is not always provable.
-        foreach (var group in dependencies.BusChannels)
+        foreach (var group in withPeers ? dependencies.BusChannels : [])
         {
             var shown = links.Where(l => GroupOf(dependencies, l) == group).Select(l => (group.Topics.Count > 0 ? group.Topics[0] : null) ?? l.Topic ?? MessageTypeName.WithoutNamespace(l.MessageType!)).FirstOrDefault();
             if (shown is null)

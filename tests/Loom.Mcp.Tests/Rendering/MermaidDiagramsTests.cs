@@ -143,7 +143,7 @@ public class MermaidDiagramsTests
         };
         var channel = new BusMapGroup(["shop.topic"], [], [new BusParticipant("shop", null)], [], [new BusParticipant("other-api", "other-sub")], []);
 
-        var diagram = MermaidDiagrams.Units(detail, new DependencyView("shop", [], [], [channel], []));
+        var diagram = MermaidDiagrams.Units(detail, new DependencyView("shop", [], [], [channel], []), parts: DiagramParts.Default | DiagramParts.BusPeers);
 
         diagram.Should().Contain("\"shop\"").And.Contain("other-api").And.Contain("other-sub").And.Contain("acme-core");
     }
@@ -160,11 +160,22 @@ public class MermaidDiagramsTests
             ["acme.supplier-search.events"], ["SupplierDocumentsIndexedEvent"],
             [new BusParticipant("shop", null)], [], [new BusParticipant("other-api", "other-sub")], []);
 
-        var diagram = MermaidDiagrams.Units(detail, new DependencyView("shop", [], [], [channel], []));
+        var diagram = MermaidDiagrams.Units(detail, new DependencyView("shop", [], [], [channel], []), parts: DiagramParts.Default | DiagramParts.BusPeers);
 
         diagram.Should().Contain("acme.supplier-search.events")
             .And.Contain("|\"publishes SupplierDocumentsIndexedEvent\"|")
             .And.Contain("|\"SupplierDocumentsIndexedEvent other-sub\"|");
         diagram.Split("SupplierDocumentsIndexedEvent\"[").Length.Should().Be(1);
+    }
+
+    [Fact]
+    public void Other_repos_on_a_topic_show_only_when_asked_for()
+    {
+        var detail = WithStores() with { Units = [], BusLinks = [new BusLinkFact("publishes", "shop.topic", null, null, "a.cs")] };
+        var channel = new BusMapGroup(["shop.topic"], [], [new BusParticipant("shop", null)], [], [new BusParticipant("other-api", "other-sub")], []);
+
+        var diagram = MermaidDiagrams.Units(detail, new DependencyView("shop", [], [], [channel], []));
+
+        diagram.Should().Contain("shop.topic").And.NotContain("other-api");
     }
 }

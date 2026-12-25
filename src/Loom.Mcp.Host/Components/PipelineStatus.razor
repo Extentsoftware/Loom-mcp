@@ -1,4 +1,5 @@
 @inject PipelineInsights Insights
+@inject ILogger<PipelineStatus> Logger
 
 <MudText Typo="Typo.h6" GutterBottom="true">Pipelines and stages</MudText>
 @if (_view is null)
@@ -55,7 +56,17 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _view = null;
-        _view = await Insights.StatusAsync(Repo, null, CancellationToken.None);
+        try
+        {
+            _view = await Insights.StatusAsync(Repo, null, CancellationToken.None);
+        }
+        // This is a side panel reading a live service: whatever goes wrong must not end the page's connection,
+        // which would leave every control on it dead with nothing to say why.
+        catch (Exception ex)
+        {
+            LogFailed(Logger, ex, Repo);
+            _view = new PipelineStatusView(Repo, [], [], DateTimeOffset.UtcNow, $"Pipeline status could not be read: {ex.Message}", []);
+        }
     }
 
     private static string Age(DateTimeOffset at)
