@@ -41,7 +41,7 @@ All read-only.
 | `catalogue_find_endpoints(text?, visibility?, repo?, limit?)` | which repo exposes a route |
 | `catalogue_find_database_usage(text?, repo?, limit?)` | which repos touch a table or procedure |
 | `catalogue_find_secret_usage(text?, repo?, limit?)` | which Key Vault secret names repos ask for (never values), how each was found and how sure we are |
-| `catalogue_analyse_changes(repo, diff)` | what a `git diff` touches that others depend on, a rollout order, and the changed files nothing is known about |
+| `catalogue_analyse_changes(repo, diff, stage?)` | what a `git diff` touches that others depend on, a rollout order, the deployment units and tests involved, and the changed files nothing is known about. With a stage, what is deployed there |
 | `catalogue_get_message_contract(message)` | the fields each repo declares for a message, and where a publisher's copy differs from a consumer's |
 | `catalogue_get_servicebus_map(text?)` | who publishes and subscribes to a topic or message type |
 | `catalogue_search(text, limit?)` | free text across all of the above |

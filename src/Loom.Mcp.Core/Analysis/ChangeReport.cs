@@ -9,4 +9,5 @@ public sealed record ChangeReport(
     IReadOnlyList<string> Rollout,
     IReadOnlyList<string> FilesNotCovered,
     IReadOnlyList<string> Notes,
-    IReadOnlyList<string>? TestsToRun = null);
+    IReadOnlyList<string>? TestsToRun = null,
+    IReadOnlyList<string>? UnitsAffected = null);

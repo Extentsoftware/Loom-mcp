@@ -32,11 +32,13 @@ public static class InsightTools
     }
 
     [McpServerTool(Name = "catalogue_analyse_changes", ReadOnly = true)]
-    [Description("What a change may break. Run 'git diff <base>...<head>' in the repo and pass its output. Returns the routes, message fields, tables, settings and packages the diff touches, who depends on each, a suggested rollout order, and the files nothing is known about (not the same as safe).")]
-    public static async Task<ChangeReport> AnalyseChangesAsync(
+    [Description("What a change may break. Run 'git diff <base>...<head>' in the repo and pass its output. Returns the routes, message fields, tables, settings and packages the diff touches, who depends on each, a suggested rollout order, and the files nothing is known about (not the same as safe), the deployment units changed and the tests to run. Give a stage to also see what is deployed there for this repo and those affected.")]
+    public static async Task<ChangeView> AnalyseChangesAsync(
         ICatalogueReader catalogue,
+        PipelineInsights pipelines,
         [Description("Exact repo name the diff is from.")] string repo,
         [Description("Unified diff text, as git diff prints it.")] string diff,
+        [Description("Optional stage name, for example UAT.")] string? stage = null,
         CancellationToken cancellationToken = default)
     {
         if (diff.Length > MaxDiffLength)
@@ -46,7 +48,7 @@ public static class InsightTools
 
         var report = ChangeAnalyzer.Analyze(await catalogue.GetEstateAsync(cancellationToken), repo, diff);
         var coverage = CoverageNotes.For(await catalogue.GetScanStatusAsync(cancellationToken), DateTimeOffset.UtcNow);
-        return report with { Notes = [.. report.Notes, .. coverage] };
+        return await ChangeInsights.WithDeploymentsAsync(report with { Notes = [.. report.Notes, .. coverage] }, pipelines, stage, cancellationToken);
     }
 
     [McpServerTool(Name = "catalogue_get_message_contract", ReadOnly = true)]

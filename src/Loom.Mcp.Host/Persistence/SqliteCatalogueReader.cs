@@ -183,7 +183,9 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             [.. (await QueryRows(connection, "SELECT Repo, MessageType, Field, FieldType, Required, SourceFile, Line FROM MessageFields", null, cancellationToken))
                 .Select(r => r.ToEstateMessageField())],
             [.. (await QueryRows(connection, "SELECT Repo, Kind, Value, SourceFile FROM RepoMeta WHERE Kind IN ('owner', 'test')", null, cancellationToken))
-                .Select(r => new EstateMeta(RowReader.Text(r, "Repo"), new RepoMetaFact(RowReader.Text(r, "Kind"), RowReader.Text(r, "Value"), RowReader.Text(r, "SourceFile"))))]);
+                .Select(r => new EstateMeta(RowReader.Text(r, "Repo"), new RepoMetaFact(RowReader.Text(r, "Kind"), RowReader.Text(r, "Value"), RowReader.Text(r, "SourceFile"))))],
+            [.. (await QueryRows(connection, "SELECT Repo, Name, Platform, Workload, Root, Evidence, ProjectRoots FROM DeploymentUnits", null, cancellationToken))
+                .Select(r => new EstateUnit(RowReader.Text(r, "Repo"), r.ToUnitFact()))]);
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)
