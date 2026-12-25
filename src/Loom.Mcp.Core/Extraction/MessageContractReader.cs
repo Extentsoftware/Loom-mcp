@@ -48,7 +48,7 @@ public static partial class MessageContractReader
             {
                 foreach (var (part, index) in Split(code, at + 1, close))
                 {
-                    var match = ParameterRegex().Match(AttributeRegex().Replace(part, m => new string(' ', m.Length)));
+                    var match = ParameterRegex().Match(WithoutAttributes(part));
                     if (match.Success)
                     {
                         var fieldType = Tidy(match.Groups["type"].Value);
@@ -85,6 +85,30 @@ public static partial class MessageContractReader
                 yield return (property.Groups["name"].Value, fieldType, required, open + property.Groups["name"].Index);
             }
         }
+    }
+
+    // Attributes in front of a parameter are blanked, not cut, so that line numbers hold.
+    private static string WithoutAttributes(string parameter)
+    {
+        var text = parameter.ToCharArray();
+        var at = SkipSpace(parameter, 0);
+        while (at < parameter.Length && parameter[at] == '[')
+        {
+            var close = Closing(parameter, at, '[', ']');
+            if (close < 0)
+            {
+                break;
+            }
+
+            for (var i = at; i <= close; i++)
+            {
+                text[i] = char.IsWhiteSpace(text[i]) ? text[i] : ' ';
+            }
+
+            at = SkipSpace(parameter, close + 1);
+        }
+
+        return new string(text);
     }
 
     private static bool IsRequired(string type, bool hasDefault) => !hasDefault && !type.EndsWith('?');
@@ -148,9 +172,6 @@ public static partial class MessageContractReader
 
     [GeneratedRegex(@"(?:Event|Command|Message)(?:V\d+)?$")]
     private static partial Regex MessageNameRegex();
-
-    [GeneratedRegex(@"(?<![\w\]])\s*\[[^\[\]]*(?:\([^()]*\))?[^\[\]]*\]")]
-    private static partial Regex AttributeRegex();
 
     [GeneratedRegex(@"^\s*(?<type>[\w.:?<>,\[\]() ]+?)\s+(?<name>\w+)\s*(?<default>=[\s\S]*)?$")]
     private static partial Regex ParameterRegex();
