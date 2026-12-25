@@ -238,7 +238,7 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
 
         (await _reader.GetRepoAsync("web", ct))!.ServiceLinks.Should().Equal(placed, unplaced);
         estate.Links.Should().Contain(new EstateLink("web", "api", "Goals:BaseUrl", "appsettings.json", 4, LinkResolution.SectionName));
-        estate.DbUses.Should().ContainSingle().Which.SourceFile.Should().Be("Data/Goals.cs", "code is better proof than configuration");
+        estate.DbUses.Select(d => d.SourceFile).Should().Equal(["Data/Goals.cs", "appsettings.json"], "code is better proof than configuration, so it comes first");
         (await _reader.GetDependenciesAsync("api", ct))!.CalledBy.Should().ContainSingle().Which.Line.Should().Be(4);
     }
 

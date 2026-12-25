@@ -175,8 +175,8 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
             [.. repos],
             [.. (await QueryRows(connection, "SELECT Repo, TargetRepo, ConfigKey, SourceFile, Line, ResolvedBy, Candidates FROM ServiceLinks", null, cancellationToken)).Select(r => r.ToEstateLink())],
             await Query<BusMapRow>(connection, "SELECT Repo, Direction, Topic, Subscription, MessageType, SourceFile FROM BusLinks", null, cancellationToken),
-            [.. (await QueryRows(connection, "SELECT Repo, ObjectType, ObjectName, Operation, COALESCE(MIN(CASE WHEN SourceFile LIKE '%.cs' OR SourceFile LIKE '%.sql' THEN SourceFile END), MIN(SourceFile)) AS SourceFile FROM DbAccess GROUP BY Repo, ObjectType, ObjectName, Operation", null, cancellationToken)).Select(r => r.ToEstateDbUse())],
-            await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route FROM Endpoints", null, cancellationToken),
+            [.. (await QueryRows(connection, "SELECT DISTINCT Repo, ObjectType, ObjectName, Operation, SourceFile FROM DbAccess ORDER BY Repo, ObjectName, CASE WHEN SourceFile LIKE '%.cs' THEN 0 WHEN SourceFile LIKE '%.sql' THEN 1 ELSE 2 END, SourceFile", null, cancellationToken)).Select(r => r.ToEstateDbUse())],
+            await Query<EstateEndpoint>(connection, "SELECT Repo, Visibility, Method, Route, SourceFile FROM Endpoints", null, cancellationToken),
             await PackagesAsync(connection, cancellationToken),
             [.. (await QueryRows(connection, "SELECT Repo, ClientType, Method, Route, ConfigSection, SourceFile, Line, Problem, TargetRepo, TargetRoute, TargetEvidence, TargetConfidence FROM ClientCalls ORDER BY Repo, SourceFile, Line", null, cancellationToken))
                 .Select(r => r.ToEstateClientCall())],
