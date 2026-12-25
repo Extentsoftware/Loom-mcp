@@ -4,7 +4,35 @@
 
 An MCP server that answers "how do our repos link together?". It scans repos, extracts facts by static analysis,
 stores them in a local SQLite database, and serves them as read-only MCP tools so agents can understand the whole
-system instead of one repo at a time.
+system instead of one repo at a time. The same catalogue has a web explorer and a chat for people.
+
+## What it can do
+
+**Understand the estate**
+
+- Say what each repo is, what it deploys, how it runs and how to build it.
+- Show who exposes a route, who calls a service, which repos touch a table or stored procedure, and who publishes and
+  consumes each Service Bus topic and message.
+- Draw it: connections per deployment with pan and zoom, systems, and flows traced hop by hop.
+- Cover SQL Server, Elasticsearch, Cosmos DB, Redis, NuGet packages between repos, Key Vault secret names and PlatformIO firmware.
+- Read from Azure DevOps, GitHub and local folders at once, and keep separate estates apart in groups.
+
+**Judge a change before you make it**
+
+- [What breaks](#change-reports): pass a `git diff` and get the routes, message fields, tables, settings and packages it
+  touches, who depends on each, a rollout order, the deployment units changed and the tests to run.
+- [Impact](#mcp-tools): what is affected if a repo, table, topic, message, endpoint or package changes.
+- [Message contracts](#message-contracts): where a publisher's copy of a message differs from a consumer's.
+- [Promotion readiness](#pipeline-status-and-promotion-readiness): what is deployed in each stage, and what must go first.
+
+**Know who to ask, and how far to trust the answer**
+
+- [CODEOWNERS owners](#owners-and-tests) and [recent contributors](#recent-contributors) beside affected repos.
+- [A confidence and the source file](#how-far-to-trust-a-link) on links, and the scan's age, failures and unmatched
+  links on impact answers, so that "nothing found" is not read as "safe".
+- A list of what the catalogue probably misses about each repo.
+
+It reads code and configuration without running anything, and it is read-only: it never changes a repo or deploys.
 
 <img width="1094" height="952" alt="image" src="https://github.com/user-attachments/assets/3ddbbcb2-84f9-45c9-8744-7524e4b11c03" />
 
@@ -22,8 +50,10 @@ system instead of one repo at a time.
 | Databases, tables, stored procedures: `connects`, `read`, `write`, `exec`, `owns` | `appsettings*.json`, SQL in `.cs` and `.sql` (schema-qualified names only), `CREATE TABLE/PROC` in `db-*` repos |
 | Service Bus: publishers, consumers, subscriptions, message types | `appsettings*.json` topics and subscriptions, MassTransit `IConsumer<T>` / `Publish` / `SetEntityName`, raw `ServiceBusSender`/`Processor` |
 | Service-to-service HTTP calls | URLs in `appsettings*.json`, resolved to a repo by chart name, then host, then config section name |
-
 | Client calls to endpoints | requests made by `HttpClient` classes, matched on method and path to an endpoint of the service their typed registration (`AddHttpClient<...>`) is configured for. See "Client calls" below |
+| Message fields | records and public properties of message types. See "Message contracts" below |
+| Owners and tests | `CODEOWNERS`, and test files by name. See "Owners and tests" below |
+| Recent contributors | the default branch's commit history. See "Recent contributors" below |
 
 Everything is heuristic. A link that cannot be matched, or matches more than one repo, is left unresolved rather than
 guessed. Test projects and `appsettings.Development.json` / `.Local.json` are ignored.
@@ -35,7 +65,7 @@ All read-only.
 | Tool | Use |
 | --- | --- |
 | `catalogue_list_repos(text?, hosting?)` | find a repo; one-line summary, hosting kinds, counts |
-| `catalogue_get_repo(name, unit?, full?)` | what one repo is and how it runs. The default view is compact (long lists capped, most used or most exposed first, hosting evidence left out, a `note` saying what was omitted); `full=true` returns everything |
+| `catalogue_get_repo(name, unit?, full?)` | what one repo is and how it runs. The default view is compact (long lists capped, most used or most exposed first, hosting evidence left out, a `note` saying what was omitted); `full=true` returns everything. Includes owners and recent contributors |
 | `catalogue_get_readme(name, full?)` | the README. READMEs of 2,000 characters or more come back as an AI-written brief made at scan time (`kind: "brief"`); shorter ones come back whole. `full=true` always returns the whole text. The repo page still shows the full README |
 | `catalogue_get_dependencies(name, topSharedRepos?, topBusChannels?, allDatabaseObjects?)` | calls out, called by (each caller with a one-line summary), the 6 busiest bus channels (`busChannelsOmitted` counts the rest; 0 lists all), and shared database objects counted per repo with examples (top 15 repos by default; `allDatabaseObjects` lists every row) |
 | `catalogue_find_endpoints(text?, visibility?, repo?, limit?)` | which repo exposes a route |
@@ -50,7 +80,7 @@ All read-only.
 | `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream, each with its evidence |
 | `catalogue_compare_repos(a, b)` | two repos side by side: shared tables, topics, dependencies, hosting |
 | `catalogue_get_recent_changes(repo?, limit?)` | what changed between scans |
-| `catalogue_get_pipeline_status(repo?, stage?)` | latest deployment per pipeline in DEV, UAT, ALT, PDN (live from Azure DevOps) |
+| `catalogue_get_pipeline_status(repo?, stage?)` | latest deployment per pipeline in each stage, by default DEV, UAT and PROD (live from Azure DevOps) |
 | `catalogue_get_promotion_readiness(repo, stage)` | what must already be deployed before promoting a repo to a stage |
 | `catalogue_get_gaps(repo?)` | where the catalogue probably knows less than it should |
 | `catalogue_get_glossary()` | plain-English meanings of the terms used |
@@ -61,6 +91,24 @@ Message types match on their short name, unless the estate holds that name in tw
 types, and a mention with no namespace joins neither. A namespace is recorded only when the repo's code proves it
 (written out, a `using` alias, or a declaration in the repo that the file can see).
 `probablePublishers` are repos that name a topic only in config but publish elsewhere in code: likely, not proven.
+
+### Change reports
+
+`catalogue_analyse_changes(repo, diff, stage?)` takes the output of `git diff base...head` and matches its files to what
+the catalogue read from them.
+
+| The diff touches | The report names |
+| --- | --- |
+| a file that serves routes | the client calls matched to them. Breaking if a route declaration was removed or changed |
+| a message type or a publisher | who consumes and publishes it. Breaking if a type or field is removed, renamed or retyped, or a namespace changes |
+| SQL or FluentMigrator, or code that writes a table | the other repos that use it. Breaking if something is dropped or renamed |
+| a setting that points at a service | that service |
+| code in a repo that builds a NuGet package | the repos that use the package |
+
+Findings come with a rollout order for the breaking ones, the deployment units changed, test files matched by name, owners
+and contributors, and the changed files nothing is known about. With a `stage`, it adds what is deployed there. The match
+is by file against the last scan, not by line, so a file with nothing catalogued is not proven safe. The report is
+available through MCP and the chat; it has no page of its own.
 
 ### Message contracts
 
@@ -95,7 +143,7 @@ methods, and a section that holds URLs for several services.
 
 ### How far to trust a link
 
-Impact and trace answers carry a confidence and the file each relationship was read from.
+Impact, change and trace answers carry a confidence and the file a relationship was read from, where known.
 
 | How an HTTP link was matched | Confidence |
 |---|---|
@@ -107,9 +155,10 @@ Impact and trace answers carry a confidence and the file each relationship was r
 A link that fits several repos has no target; impact on any of them says so and names the others. A client call is only
 as certain as the link that picked its target, and probable if part of the base path had to be dropped to match. A shared
 table is matched by name alone, so it is probable. For Service Bus, a link with both ends read from code is certain; one with an end
-named only in configuration is probable. Impact answers end with when the last scan ran and which repos failed, so that
-"nothing found" is not read as "safe". The commit that was scanned is not recorded yet, and the
-`find` tools and flow traces do not carry these notes.
+named only in configuration is probable. Impact, change and message contract answers say when the last scan ran and which
+repos failed, and impact and change answers also count the URLs and client calls that could not be matched, so that
+"nothing found" is not read as "safe". The commit that was scanned is not recorded yet, and the `find` tools and flow
+traces do not carry these notes.
 
 ### Deployments inside a repo
 
@@ -121,9 +170,7 @@ A repo can deploy several things (for example an API pod, a worker pod and a see
 
 The repo page shows a Deployments table and, when there is more than one, a Mermaid diagram with one box per unit inside a box for the repo, coloured by platform. `catalogue_get_repo` returns the same units. Service Bus channel views are still per repo. Local-development images under `devtools`, `samples` and `examples` are ignored.
 
-
-
-The repo diagram shows, per deployment, its callers, calls, Service Bus channels (with the other repos on each channel) and data stores (SQL databases, Elasticsearch cluster and indexes, Cosmos account/database/container, Redis). Checkboxes above it switch each kind on or off. SQL tables and stored procedures are off by default because a repo can touch dozens; each kind is capped at 12 nodes with a `+N more` node.
+The repo diagram shows, per deployment, its callers, calls, Service Bus channels and data stores (SQL databases, Elasticsearch cluster and indexes, Cosmos account/database/container, Redis). Checkboxes above it switch each kind on or off. Two are off by default because they crowd the picture: SQL tables and stored procedures, and "Others on those topics", which adds the other repos on each channel. Each kind is capped at 12 nodes with a `+N more` node. Drag to pan, use the wheel or `+` and `−` to zoom, and `Fit` to see it all.
 
 ### Data stores beyond SQL Server
 
@@ -135,10 +182,10 @@ The repo page has a Deployment dropdown (and `catalogue_get_repo` a `unit` argum
 
 The host also serves a Blazor Server UI at its root (for example `http://localhost:5180/`, which opens the Chat page; the repo list is at `/repos`):
 
-- **Repos** (`/`): search and filter by hosting; click a repo for its detail page, with a Mermaid diagram of who calls it, who it calls and its Service Bus channels.
+- **Repos** (`/repos`): search and filter by hosting; click a repo for its detail page, with owners, recent contributors and a diagram of what it connects to.
 - **Service Bus** (`/bus`), **Database** (`/database`), **Endpoints** (`/endpoints`): filterable views of the same data the MCP tools return.
 - **Scan** (`/scan`): start a rescan, watch progress (repos done, failures, elapsed) and cancel it. A scan replaces the stored catalogue only when it finishes, so a cancelled or failed scan keeps the previous one. Scheduled scans show up here too.
-- **Chat** (`/chat`): an agent (Microsoft Agent Framework) over the model you choose (see below) that answers by calling this server's own MCP tools. Replies are Markdown (raw HTML is dropped, only http/https/mailto/relative links survive) and ` ```mermaid ` blocks are drawn once the reply finishes.
+- **Chat** (`/`): an agent (Microsoft Agent Framework) over the model you choose (see below) that answers by calling this server's own MCP tools. Replies are Markdown (raw HTML is dropped, only http/https/mailto/relative links survive) and ` ```mermaid ` blocks are drawn once the reply finishes.
 
 Chat settings (section `Chat`); the explorer works without them:
 
@@ -162,7 +209,7 @@ Chat settings (section `Chat`); the explorer works without them:
 | `OpenAICompatible` | `Chat:Endpoint` (base URL ending `/v1`), `Chat:Deployment` (model), optional key | Any server that speaks the OpenAI API: Ollama (`http://localhost:11434/v1`), LM Studio, vLLM, OpenRouter, Groq, Together, GitHub Models, Gemini's compatible endpoint, or a company gateway. Uses chat completions unless `Chat:Api` says otherwise |
 | `Anthropic` | `Chat:Deployment` (for example `claude-sonnet-4-5`), `Chat:ApiKey` | The Anthropic Messages API. Set `Chat:Endpoint` only to go through a gateway |
 
-Every answer comes from calling the catalogue's MCP tools (about 19), so the model must support tool calling and cope with several calls in a row. Small local models often do not. The provider is read when a question is asked, so a change on the Settings page applies at once.
+Every answer comes from calling the catalogue's MCP tools (about 20), so the model must support tool calling and cope with several calls in a row. Small local models often do not. The provider is read when a question is asked, so a change on the Settings page applies at once.
 Tested against stand-in servers that check the request each provider sends. Not yet tried against a live Anthropic account or a local model server.
 
 Mermaid is loaded from a pinned jsDelivr URL with a subresource-integrity hash (`Components/App.razor`), so the browser needs internet access to draw diagrams; there is no vendored copy. Chat has been tested with a fake model and fake tools, not against a live Azure OpenAI deployment.
@@ -504,18 +551,19 @@ copy it to `profiles/<name>.json` and set `Loom__Profile=<name>`. A missing prof
   behind authentication before exposing it beyond a developer machine.
 - SQL detection ignores unqualified table names (`FROM Orders`), dynamic SQL built from variables, and ORMs.
 - Local mode reads whatever branch each clone has checked out.
-
-
-
-
+- Reading contributors from Azure DevOps has only been tested against sample responses. It adds up to ten requests per repo
+  to a scan, and contributors' names are visible to anyone who can use the app and reach the chat model when a question
+  pulls them in.
+- Change reports and message contracts are read from text, not compiled code: treat a finding, and the lack of one, as
+  something to check.
 
 
 ## Helping newcomers
 
 - **Chat**: opens first. Starter questions and follow-up buttons, an "Explain it for a newcomer / developer / expert" setting (remembered in the browser), names every repo as a link, shares an answer (Share link opens `/answer/{id}`) or downloads it as Markdown.
-- **Repo page**: a plain-English role with its evidence, owners (from `CODEOWNERS`), README build and run commands, ports, config section names (never values), pipeline files and the SonarCloud project key, a "check before relying on this" list of gaps, and every source file is a link to the evidence in Azure DevOps. Service URLs that could not be matched say "not matched" instead of guessing.
+- **Repo page**: a plain-English role with its evidence, owners (from `CODEOWNERS`), recent contributors, README build and run commands, ports, config section names (never values), pipeline files and the SonarCloud project key, a "check before relying on this" list of gaps, and every source file is a link to the evidence in Azure DevOps. Service URLs that could not be matched say "not matched" instead of guessing.
 - **Systems** (`/systems`): repos grouped by the first word of the name, a diagram of how systems connect, and one system's diagram. The grouping is a hint, not a boundary.
-- **Impact and flow** (`/impact`): what is affected if a repo, table, topic, message type or endpoint changes, and a hop-by-hop trace of a flow with a diagram.
+- **Impact and flow** (`/impact`): what is affected if a repo, table, topic, message type, endpoint or package changes, with owners, contributors and tests, and a hop-by-hop trace of a flow with a diagram.
 <img width="884" height="191" alt="image" src="https://github.com/user-attachments/assets/6995063b-e72f-40de-b5db-72f2a68109a1" />
 
 - **Changes** (`/changes`): each scan is compared with the one it replaces; added and removed repos, endpoints, database objects and links are kept for 90 days.
