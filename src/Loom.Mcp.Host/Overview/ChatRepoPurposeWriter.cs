@@ -18,6 +18,8 @@ public sealed class ChatRepoPurposeWriter(IChatClientProvider chatClients, IOpti
 
     private IChatClient? _client;
 
+    public bool IsAvailable => options.Value.IsConfigured;
+
     public async Task<string?> WriteAsync(string repo, string facts, CancellationToken cancellationToken)
     {
         if (!options.Value.IsConfigured)

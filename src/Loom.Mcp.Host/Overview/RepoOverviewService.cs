@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Loom.Mcp.Host.Persistence;
 using Loom.Mcp.Host.Persistence.Views;
 using Loom.Mcp.Host.Readme;
@@ -16,6 +17,8 @@ public sealed partial class RepoOverviewService(
     ILogger<RepoOverviewService> logger)
 {
     private const int Parallelism = 4;
+
+    private static readonly Dictionary<string, string?> NoSummaries = [];
 
     public async Task<string?> GetAsync(string name, CancellationToken cancellationToken)
     {
@@ -38,6 +41,11 @@ public sealed partial class RepoOverviewService(
     /// <returns>The number of purposes written.</returns>
     public async Task<int> InferPurposesAsync(IEnumerable<(string Repo, string? Text)> readmes, CancellationToken cancellationToken, Action<int, int>? onProgress = null)
     {
+        if (!writer.IsAvailable)
+        {
+            return 0;
+        }
+
         var todo = readmes.Where(r => RepoPurpose.IsThin(r.Text)).Select(r => r.Repo).ToList();
         var written = 0;
         var done = 0;
@@ -68,7 +76,7 @@ public sealed partial class RepoOverviewService(
             }
 
             var facts = await FactsAsync(detail, summaries, cancellationToken);
-            var hash = ReadmeHash.Of(facts);
+            var hash = ReadmeHash.Of(Shape(await FactsAsync(detail, NoSummaries, cancellationToken)));
             if ((await purposes.GetAsync(repo, cancellationToken))?.FactsHash == hash)
             {
                 return false;
@@ -83,13 +91,21 @@ public sealed partial class RepoOverviewService(
             await purposes.SaveAsync(repo, hash, purpose, cancellationToken);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // A model call that times out also throws a cancellation, and must not stop the scan.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             LogSkipped(ex, repo);
             return false;
         }
     }
 #pragma warning restore CA1031
+
+    // What the repo has and links to, without counts or ordering, so a purpose is only written again when that changes.
+    private static string Shape(string facts) =>
+        string.Join('\n', Digits().Replace(facts, string.Empty).Split('\n').Order(StringComparer.Ordinal));
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex Digits();
 
     private async Task<string> FactsAsync(RepoDetail detail, IReadOnlyDictionary<string, string?> summaries, CancellationToken cancellationToken)
     {

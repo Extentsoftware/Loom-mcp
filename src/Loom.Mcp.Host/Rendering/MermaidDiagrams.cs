@@ -41,7 +41,8 @@ public static class MermaidDiagrams
     public static string Package(PackageSummary package)
     {
         var graph = new MermaidGraph();
-        var focus = graph.Node(package.Name, "focus");
+        // The suffix keeps a package from sharing a node with a repo of the same name.
+        var focus = graph.Node($"{package.Name} (package)", "focus");
         foreach (var publisher in package.BuiltBy)
         {
             graph.Edge(graph.Node(publisher), focus, "builds");

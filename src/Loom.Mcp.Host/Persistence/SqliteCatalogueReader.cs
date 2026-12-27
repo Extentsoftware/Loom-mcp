@@ -216,7 +216,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var people = Aliases;
         var rows = await QueryRows(connection, "SELECT Repo, Name, Commits, RecentCommits, LastCommit FROM Contributors ORDER BY Repo, Rank", null, ct);
         return [.. rows.GroupBy(r => RowReader.Text(r, "Repo"))
-            .SelectMany(g => people.Merge(g.Select(r => r.ToContributorFact())).Select(c => new EstateContributor(g.Key, c)))];
+            .SelectMany(g => people.Merge(g.Select(r => r.ToContributorFact()), int.MaxValue).Select(c => new EstateContributor(g.Key, c)))];
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)

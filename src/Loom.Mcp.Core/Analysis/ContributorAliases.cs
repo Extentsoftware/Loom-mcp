@@ -36,17 +36,34 @@ public sealed class ContributorAliases
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
         var current = name;
-        while (_people.TryGetValue(current, out var next) && seen.Add(next))
+        while (_people.TryGetValue(current, out var next))
         {
+            if (!seen.Add(next))
+            {
+                return FirstOfLoop(next);
+            }
+
             current = next;
         }
 
         return current;
     }
 
-    public IReadOnlyList<ContributorFact> Merge(IEnumerable<ContributorFact> contributors) =>
+    // Every name in a loop has to give the same answer, or "A = B" with "B = A" would only swap the two.
+    private string FirstOfLoop(string start)
+    {
+        var first = start;
+        for (var name = _people[start]; !name.Equals(start, StringComparison.OrdinalIgnoreCase); name = _people[name])
+        {
+            first = string.Compare(name, first, StringComparison.OrdinalIgnoreCase) < 0 ? name : first;
+        }
+
+        return first;
+    }
+
+    public IReadOnlyList<ContributorFact> Merge(IEnumerable<ContributorFact> contributors, int take = ContributorSummary.Shown) =>
         ContributorSummary.Rank(
             contributors.GroupBy(c => Resolve(c.Name), StringComparer.OrdinalIgnoreCase)
                 .Select(g => new ContributorFact(g.Key, g.Sum(c => c.Commits), g.Sum(c => c.RecentCommits), g.Max(c => c.LastCommit))),
-            ContributorSummary.Shown);
+            take);
 }
