@@ -82,8 +82,8 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
             "INSERT INTO ServiceLinks (Repo, ConfigKey, Url, TargetRepo, SourceFile, Line, ResolvedBy, Candidates) VALUES (@Repo, @ConfigKey, @Url, @TargetRepo, @SourceFile, @Line, @ResolvedBy, @Candidates)",
             result.Repos.SelectMany(r => r.ServiceLinks.Select(s => new { Repo = r.Name, s.ConfigKey, s.Url, s.TargetRepo, s.SourceFile, s.Line, s.ResolvedBy, s.Candidates })), ct);
         await Run(connection, transaction,
-            "INSERT INTO Packages (Repo, Direction, Name, Version, SourceFile) VALUES (@Repo, @Direction, @Name, @Version, @SourceFile)",
-            result.Repos.SelectMany(r => r.Packages.Select(x => new { Repo = r.Name, x.Direction, x.Name, x.Version, x.SourceFile })), ct);
+            "INSERT INTO Packages (Repo, Direction, Name, Version, SourceFile, Ecosystem) VALUES (@Repo, @Direction, @Name, @Version, @SourceFile, @Ecosystem)",
+            result.Repos.SelectMany(r => r.Packages.Select(x => new { Repo = r.Name, x.Direction, x.Name, x.Version, x.SourceFile, x.Ecosystem })), ct);
         await Run(connection, transaction,
             "INSERT INTO SecretRefs (Repo, Name, Kind, Confidence, Vault, SourceFile) VALUES (@Repo, @Name, @Kind, @Confidence, @Vault, @SourceFile)",
             result.Repos.SelectMany(r => r.SecretRefs.Select(x => new { Repo = r.Name, x.Name, x.Kind, x.Confidence, x.Vault, x.SourceFile })), ct);

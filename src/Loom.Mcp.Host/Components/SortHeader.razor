@@ -1,0 +1,17 @@
+<th aria-sort="@(!Active ? "none" : Descending ? "descending" : "ascending")">
+    <button type="button" class="sort" @onclick="() => Sort.InvokeAsync(Column)">@Label<span aria-hidden="true">@(!Active ? null : Descending ? " ▼" : " ▲")</span></button>
+</th>
+
+@code {
+    [Parameter, EditorRequired] public string Column { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public (string Column, bool Descending) Current { get; set; }
+
+    [Parameter] public EventCallback<string> Sort { get; set; }
+
+    private bool Active => Current.Column == Column;
+
+    private bool Descending => Current.Descending;
+}

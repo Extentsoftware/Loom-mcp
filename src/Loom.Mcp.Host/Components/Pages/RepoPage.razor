@@ -1,5 +1,6 @@
 @page "/repo/{Name}"
 @inject ICatalogueReader Reader
+@inject Loom.Mcp.Host.Overview.RepoOverviewService Overviews
 
 @if (_detail is null)
 {
@@ -19,12 +20,18 @@ else
     <div class="mb-3">@foreach (var h in _detail.Hosting.DistinctBy(x => x.Kind)) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" title="@h.Evidence">@h.Kind</MudChip> }</div>
     @if (!string.IsNullOrWhiteSpace(_detail.Summary.ReadmeSummary))
     {
-        <MudPaper Outlined="true" Class="pa-3 mb-3"><Markdown Text="@_detail.Summary.ReadmeSummary" /></MudPaper>
+        <MudPaper Outlined="true" Class="pa-3 mb-3 repo-brief"><Markdown Text="@_detail.Summary.ReadmeSummary" /></MudPaper>
     }
-    @if (!string.IsNullOrWhiteSpace(_readme))
-    {
-        <MudExpansionPanels Class="mb-3"><MudExpansionPanel Text="Full README"><Markdown Text="@_readme" /></MudExpansionPanel></MudExpansionPanels>
-    }
+    <MudExpansionPanels Class="mb-3" MultiExpansion="true">
+        @if (!string.IsNullOrWhiteSpace(_overview))
+        {
+            <MudExpansionPanel Text="Agent overview (what the MCP serves)"><Markdown Text="@_overview" /></MudExpansionPanel>
+        }
+        @if (!string.IsNullOrWhiteSpace(_readme))
+        {
+            <MudExpansionPanel Text="Full README"><Markdown Text="@_readme" /></MudExpansionPanel>
+        }
+    </MudExpansionPanels>
 
     @if (_detail.Role is { } role)
     {
@@ -251,27 +258,27 @@ else
 
     @if (_dependencies is { Packages.Count: > 0 })
     {
-        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">NuGet packages between repos (@_dependencies.Packages.Count)</MudText>
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Packages between repos (@_dependencies.Packages.Count)</MudText>
         <MudSimpleTable Dense="true" Hover="true" Striped="true">
             <thead><tr><th>Package</th><th>Built by</th><th>Used by</th><th>Version used</th></tr></thead>
             <tbody>
             @foreach (var p in _dependencies.Packages)
             {
-                <tr><td class="mono">@p.Package</td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Publisher)}")">@p.Publisher</MudLink>@(p.Probable ? " (probable)" : null)</td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Consumer)}")">@p.Consumer</MudLink></td><td class="mono">@p.Version</td></tr>
+                <tr><td class="mono"><MudLink Href="@($"packages?eco={p.Ecosystem}&q={Uri.EscapeDataString(p.Package)}")">@p.Package</MudLink></td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Publisher)}")">@p.Publisher</MudLink>@(p.Probable ? " (probable)" : null)</td><td><MudLink Href="@($"repo/{Uri.EscapeDataString(p.Consumer)}")">@p.Consumer</MudLink></td><td class="mono">@p.Version</td></tr>
             }
             </tbody>
         </MudSimpleTable>
     }
 
-    @if (_dependencies is { CalledBy.Count: > 0 })
+    @if (Callers is { Count: > 0 } callers)
     {
-        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Called by (@_dependencies.CalledBy.Count)</MudText>
+        <MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">Called by (@callers.Select(c => c.Repo).Distinct(StringComparer.OrdinalIgnoreCase).Count())</MudText>
         <MudSimpleTable Dense="true" Hover="true" Striped="true">
-            <thead><tr><th>Repo</th><th>Config key</th></tr></thead>
+            <thead><tr><th>Repo</th><th>Config key</th><th>Set in</th></tr></thead>
             <tbody>
-            @foreach (var c in _dependencies.CalledBy.Where(c => _unit.Length == 0 || c.Url.Contains(_unit, StringComparison.OrdinalIgnoreCase)))
+            @foreach (var c in callers)
             {
-                <tr><td><MudLink Href="@($"repo/{Uri.EscapeDataString(c.Repo)}")">@c.Repo</MudLink></td><td class="mono">@c.ConfigKey</td></tr>
+                <tr><td><MudLink Href="@($"repo/{Uri.EscapeDataString(c.Repo)}")">@c.Repo</MudLink></td><td class="mono">@c.ConfigKey</td><td class="muted" title="@string.Join('\n', c.Files)">@(c.Files.Count == 1 ? c.Files[0] : $"{c.Files.Count} files")</td></tr>
             }
             </tbody>
         </MudSimpleTable>
@@ -301,7 +308,15 @@ else
     private void TogglePart(DiagramParts part, bool on) =>
         _parts = on ? _parts | part : _parts & ~part;
     private DependencyView? _dependencies;
+
+    // A caller sets the same key in one file per environment, which is still one call.
+    private IReadOnlyList<(string Repo, string ConfigKey, IReadOnlyList<string> Files)> Callers =>
+        [.. (_dependencies?.CalledBy ?? [])
+            .Where(c => _unit.Length == 0 || c.Url.Contains(_unit, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(c => (c.Repo, c.ConfigKey))
+            .Select(g => (g.Key.Repo, g.Key.ConfigKey, (IReadOnlyList<string>)[.. g.Select(c => c.SourceFile).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]))];
     private string? _readme;
+    private string? _overview;
     private IReadOnlyList<SecretUsageHit> _secrets = [];
     private bool _loaded;
 
@@ -316,6 +331,7 @@ else
         _detail = _all;
         _readme = await Reader.GetReadmeAsync(Name, CancellationToken.None);
         _dependencies = _detail is null ? null : await Reader.GetDependenciesAsync(Name, CancellationToken.None);
+        _overview = _detail is null ? null : await Overviews.GetAsync(Name, CancellationToken.None);
         _secrets = _detail is null ? [] : await Reader.FindSecretUsageAsync(null, Name, 500, CancellationToken.None);
         _loaded = true;
     }

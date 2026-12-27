@@ -7,7 +7,10 @@ public static class ContributorSummary
 {
     public const int PeriodDays = 365;
     public const int RecentDays = 90;
-    private const int Shown = 10;
+    public const int Shown = 10;
+
+    // More are stored than shown, so that merging one person's aliases has all of their commits to add up.
+    private const int Stored = 50;
     private const int RecentWeight = 3;
 
     public static IReadOnlyList<ContributorFact> From(IEnumerable<CommitFact> commits, DateTimeOffset now)
@@ -23,13 +26,16 @@ public static class ContributorSummary
                 var all = g.SelectMany(p => p.Commits).ToList();
                 return new ContributorFact(g.Key, all.Count, all.Count(c => c.At >= now.AddDays(-RecentDays)), all.Max(c => c.At));
             });
-        return [.. people
+        return Rank(people, Stored);
+    }
+
+    public static IReadOnlyList<ContributorFact> Rank(IEnumerable<ContributorFact> people, int take) =>
+        [.. people
             .Where(p => p.Name.Length > 0)
             .OrderByDescending(p => p.Commits + (RecentWeight * p.RecentCommits))
             .ThenByDescending(p => p.LastCommit)
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(Shown)];
-    }
+            .Take(take)];
 
     private static bool IsBot(CommitFact c) =>
         c.Author.Contains("[bot]", StringComparison.OrdinalIgnoreCase)

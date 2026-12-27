@@ -43,7 +43,7 @@ public static class CatalogueChatPrompt
     private const string Guidance = """
         Readers may be new to this estate. Help them find their footing:
         - Name every repo as a Markdown link to its page, for example [goals-api](repo/goals-api), so they can open it.
-        - Say what a repo is for in plain words before how it connects. catalogue_get_repo gives a role, owners and run facts.
+        - Say what a repo is for in plain words before how it connects. catalogue_get_repo_overview gives purpose, links and contents in one document; catalogue_get_repo gives a role, owners and run facts.
         - For "what does X do" or "what is X", open with one or two sentences of business purpose, the way a product owner
           would put it: what data it holds or produces, which business concepts that data covers (for example goals,
           products, offices), and what capability it gives other services (for example search). Build that from the README

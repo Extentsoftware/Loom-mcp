@@ -44,6 +44,7 @@ It reads code and configuration without running anything, and it is read-only: i
 | README summary | shallowest `README.md` (title and first paragraph) |
 | Hosting: `container-image`, `kubernetes`, `helm-chart`, `azure-function`, `azure-container-app`, `azure-pipeline` | Dockerfile, k8s manifests, `Chart.yaml`, Functions packages and `host.json`, bicep/yaml/tf, pipeline files |
 | Embedded firmware: each `platformio.ini` as a `firmware` deployment with its board, framework, LoRaWAN region and libraries | `platformio.ini`. Build flag values are never stored |
+| NuGet, npm and Python packages used, at what version, and which repos are behind the newest one in the catalogue (the Packages page) | `.csproj`, `packages.config`, `package.json`, `requirements*.txt`, `pyproject.toml`. No package registry is asked |
 | NuGet packages built and used, so changing a shared library shows the repos that depend on it | `.csproj`, `.nuspec`, `packages.config`, `Directory.Packages.props`. A library that only a pipeline packs is labelled "probably publishes" |
 | `service-name` | Helm chart name. This is the in-cluster DNS name (`http://billing-api-{env}`), so it links a URL to a repo |
 | Exposed endpoints, with `external` or `internal` (pod-to-pod) | controllers, minimal APIs, Functions HTTP triggers. Internal means the route, file or controller name contains "internal" |
@@ -66,6 +67,7 @@ All read-only.
 | --- | --- |
 | `catalogue_list_repos(text?, hosting?)` | find a repo; one-line summary, hosting kinds, counts |
 | `catalogue_get_repo(name, unit?, full?)` | what one repo is and how it runs. The default view is compact (long lists capped, most used or most exposed first, hosting evidence left out, a `note` saying what was omitted); `full=true` returns everything. Includes owners and recent contributors |
+| `catalogue_get_repo_overview(name)` | one Markdown document with the same headings for every repo: purpose, place in the system, what is inside, build and run, who to ask and gaps. Built from the scanned facts; where a README is under 600 characters the chat model also infers a purpose at scan time, labelled as inferred |
 | `catalogue_get_readme(name, full?)` | the README. READMEs of 2,000 characters or more come back as an AI-written brief made at scan time (`kind: "brief"`); shorter ones come back whole. `full=true` always returns the whole text. The repo page still shows the full README |
 | `catalogue_get_dependencies(name, topSharedRepos?, topBusChannels?, allDatabaseObjects?)` | calls out, called by (each caller with a one-line summary), the 6 busiest bus channels (`busChannelsOmitted` counts the rest; 0 lists all), and shared database objects counted per repo with examples (top 15 repos by default; `allDatabaseObjects` lists every row) |
 | `catalogue_find_endpoints(text?, visibility?, repo?, limit?)` | which repo exposes a route |

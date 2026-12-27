@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Text;
+using System.Text.Json;
 
 namespace Loom.Mcp.Host.Docs;
 
@@ -18,9 +20,17 @@ public static class DocumentLibrary
     public static string McpDocs(string baseUri)
     {
         var root = baseUri.TrimEnd('/');
+        var mcpUrl = root + "/mcp";
         return Read("McpDocs.md")
-            .Replace("{MCP_URL}", root + "/mcp", StringComparison.Ordinal)
+            .Replace("{MCP_URL}", mcpUrl, StringComparison.Ordinal)
+            .Replace("{CURSOR_INSTALL_URL}", CursorInstallUrl(mcpUrl), StringComparison.Ordinal)
             .Replace("{HEALTH_URL}", root + "/health", StringComparison.Ordinal)
             .Replace("{TOOL_REFERENCE}", McpToolReference.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    private static string CursorInstallUrl(string mcpUrl)
+    {
+        var config = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { url = mcpUrl })));
+        return $"https://cursor.com/en/install-mcp?name=loom&config={Uri.EscapeDataString(config)}";
     }
 }

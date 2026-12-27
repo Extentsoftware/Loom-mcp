@@ -18,6 +18,15 @@ public interface ICatalogueReader
 
     Task<IReadOnlyList<SecretUsageHit>> FindSecretUsageAsync(string? text, string? repo, int limit, CancellationToken cancellationToken);
 
+    /// <summary>Every package each repo builds or uses.</summary>
+    Task<IReadOnlyList<EstatePackage>> GetPackagesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Contributor names as the commits have them, before aliases are applied.</summary>
+    Task<IReadOnlyList<string>> GetContributorNamesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Repos whose commit history could not be read, or only in part.</summary>
+    Task<IReadOnlySet<string>> GetReposWithPartialHistoryAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<BusMapGroup>> GetBusMapAsync(string? text, CancellationToken cancellationToken);
 
     Task<DependencyView?> GetDependenciesAsync(string name, CancellationToken cancellationToken);
@@ -29,6 +38,9 @@ public interface ICatalogueReader
     Task<EstateData> GetEstateAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>The projects and main folders of a repo.</summary>
+    Task<IReadOnlyList<RepoMetaFact>> GetRepoLayoutAsync(string name, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ChangeEntry>> GetChangesAsync(string? repo, int limit, CancellationToken cancellationToken);
 

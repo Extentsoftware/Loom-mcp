@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Loom.Mcp.Host.Persistence;
 
-public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, PlatformNaming? naming = null) : ICatalogueReader
+public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, PlatformNaming? naming = null, Func<ContributorAliases>? aliases = null) : ICatalogueReader
 {
     private const string LikeEscape = "ESCAPE '\\'";
 
@@ -120,6 +120,28 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         return [.. rows.Select(r => r.ToDbUsageRow().ToHit())];
     }
 
+    public async Task<IReadOnlyList<EstatePackage>> GetPackagesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        return await PackagesAsync(connection, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> GetContributorNamesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var rows = await QueryRows(connection, "SELECT DISTINCT Name FROM Contributors ORDER BY Name COLLATE NOCASE", null, cancellationToken);
+        return [.. rows.Select(r => RowReader.Text(r, "Name")).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public async Task<IReadOnlySet<string>> GetReposWithPartialHistoryAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var rows = await QueryRows(connection, "SELECT DISTINCT Repo FROM RepoMeta WHERE Kind = 'history'", null, cancellationToken);
+        return rows.Select(r => RowReader.Text(r, "Repo")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private ContributorAliases Aliases => aliases?.Invoke() ?? ContributorAliases.None;
+
     public async Task<IReadOnlyList<BusMapGroup>> GetBusMapAsync(string? text, CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
@@ -186,14 +208,27 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
                 .Select(r => new EstateMeta(RowReader.Text(r, "Repo"), new RepoMetaFact(RowReader.Text(r, "Kind"), RowReader.Text(r, "Value"), RowReader.Text(r, "SourceFile"))))],
             [.. (await QueryRows(connection, "SELECT Repo, Name, Platform, Workload, Root, Evidence, ProjectRoots FROM DeploymentUnits", null, cancellationToken))
                 .Select(r => new EstateUnit(RowReader.Text(r, "Repo"), r.ToUnitFact()))],
-            [.. (await QueryRows(connection, "SELECT Repo, Name, Commits, RecentCommits, LastCommit FROM Contributors ORDER BY Repo, Rank", null, cancellationToken))
-                .Select(r => new EstateContributor(RowReader.Text(r, "Repo"), r.ToContributorFact()))]);
+            await EstateContributorsAsync(connection, cancellationToken));
+    }
+
+    private async Task<IReadOnlyList<EstateContributor>> EstateContributorsAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var people = Aliases;
+        var rows = await QueryRows(connection, "SELECT Repo, Name, Commits, RecentCommits, LastCommit FROM Contributors ORDER BY Repo, Rank", null, ct);
+        return [.. rows.GroupBy(r => RowReader.Text(r, "Repo"))
+            .SelectMany(g => people.Merge(g.Select(r => r.ToContributorFact())).Select(c => new EstateContributor(g.Key, c)))];
     }
 
     public async Task<IReadOnlyList<RepoMetaFact>> GetRepoMetaAsync(string name, CancellationToken cancellationToken)
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
-        return await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind NOT IN ('test', 'history') ORDER BY Kind, Value", new { name }, cancellationToken);
+        return await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind NOT IN ('test', 'history', 'project', 'folder') ORDER BY Kind, Value", new { name }, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RepoMetaFact>> GetRepoLayoutAsync(string name, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        return await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind IN ('project', 'folder') ORDER BY SourceFile", new { name }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ChangeEntry>> GetChangesAsync(string? repo, int limit, CancellationToken cancellationToken)
@@ -233,7 +268,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
     private async Task<RepoDetail> WithExtrasAsync(SqliteConnection connection, RepoDetail detail, RepoDetail whole, CancellationToken ct)
     {
         var name = detail.Summary.Name;
-        var meta = await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind NOT IN ('test', 'history') ORDER BY Kind, Value", new { name }, ct);
+        var meta = await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind NOT IN ('test', 'history', 'project', 'folder') ORDER BY Kind, Value", new { name }, ct);
         var notes = await Query<RepoMetaFact>(connection, "SELECT Kind, Value, SourceFile FROM RepoMeta WHERE Repo = @name AND Kind = 'history'", new { name }, ct);
         var historyNote = notes.Count == 0 ? null : notes[0].Value;
         var role = RepoRoleClassifier.Classify(
@@ -248,6 +283,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var contributors = (await QueryRows(connection, "SELECT Repo, Name, Commits, RecentCommits, LastCommit FROM Contributors WHERE Repo = @name ORDER BY Rank", new { name }, ct))
             .Select(r => r.ToContributorFact())
             .ToList();
+        contributors = [.. Aliases.Merge(contributors)];
         return detail with { Role = role, Meta = meta, Gaps = gaps, Contributors = contributors, ContributorNote = historyNote };
     }
 
@@ -275,8 +311,8 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
 
     // Version can be NULL in every row, which typed binding cannot read.
     private static async Task<IReadOnlyList<EstatePackage>> PackagesAsync(SqliteConnection connection, CancellationToken ct) =>
-        [.. (await QueryRows(connection, "SELECT DISTINCT Repo, Direction, Name, Version FROM Packages", null, ct))
-            .Select(r => new EstatePackage(RowReader.Text(r, "Repo"), RowReader.Text(r, "Direction"), RowReader.Text(r, "Name"), RowReader.OptionalText(r, "Version")))];
+        [.. (await QueryRows(connection, "SELECT DISTINCT Repo, Direction, Name, Version, Ecosystem FROM Packages", null, ct))
+            .Select(r => new EstatePackage(RowReader.Text(r, "Repo"), RowReader.Text(r, "Direction"), RowReader.Text(r, "Name"), RowReader.OptionalText(r, "Version"), RowReader.Text(r, "Ecosystem")))];
 
     private const string SharedDbSql = """
         SELECT d.ObjectType, d.ObjectName, d.Repo, d.Operation FROM DbAccess d

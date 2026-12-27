@@ -1,0 +1,101 @@
+@using Loom.Mcp.Host.Settings
+@inject SettingsService Settings
+@inject SettingsAccess Access
+@inject ICatalogueReader Reader
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" GutterBottom="true">Contributor aliases</MudText>
+    <MudText Class="muted mb-3">One person can commit under several names. Map each other name to the one to show, and their commits are added together. It applies at once, with no new scan.</MudText>
+    <Messages Errors="_errors" Notes="_notes" />
+
+    @if (_locked)
+    {
+        <MudText Class="muted mb-2">Set by an environment variable, so it cannot be changed here.</MudText>
+    }
+
+    @if (_entries.Count > 0)
+    {
+        <MudSimpleTable Dense="true" Class="mb-3">
+            <thead><tr><th>Name in commits</th><th>Shown as</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var entry in _entries)
+            {
+                <tr>
+                    <td>@entry.Alias</td><td>@entry.Person</td>
+                    <td style="text-align:right"><MudButton Size="Size.Small" Color="Color.Error" Disabled="@(_busy || _locked)" OnClick="() => RemoveAsync(entry.Alias)">Remove</MudButton></td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (!_locked)
+    {
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudAutocomplete T="string" @bind-Value="_alias" Label="Name in commits" SearchFunc="SearchAsync" CoerceValue="true" MaxItems="20" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+            <MudAutocomplete T="string" @bind-Value="_person" Label="Is really" SearchFunc="SearchAsync" CoerceValue="true" MaxItems="20" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_alias) || string.IsNullOrWhiteSpace(_person))">Add alias</MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+@code {
+    private IReadOnlyList<(string Alias, string Person)> _entries = [];
+    private IReadOnlyList<string> _names = [];
+    private IReadOnlyList<string> _errors = [];
+    private IReadOnlyList<string> _notes = [];
+    private string? _alias;
+    private string? _person;
+    private bool _locked;
+    private bool _busy;
+
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _names = await Reader.GetContributorNamesAsync(CancellationToken.None);
+        Load();
+    }
+
+    private void Load()
+    {
+        var view = Settings.Describe().First(v => v.Definition.Key == SettingCatalogue.ContributorAliases);
+        _locked = view.Locked;
+        _entries = ContributorAliases.Parse(view.Value).Entries;
+    }
+
+    private Task<IEnumerable<string>> SearchAsync(string? text, CancellationToken cancellationToken) =>
+        Task.FromResult(_names.Where(n => string.IsNullOrWhiteSpace(text) || n.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private async Task AddAsync()
+    {
+        var alias = _alias!.Trim();
+        var person = _person!.Trim();
+        if (alias.Contains('=') || person.Contains('=') || alias.Equals(person, StringComparison.OrdinalIgnoreCase))
+        {
+            _errors = ["Pick two different names, without an equals sign."];
+            _notes = [];
+            return;
+        }
+
+        if (await SaveAsync([.. _entries.Where(e => !e.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase)), (alias, person)]))
+        {
+            _alias = null;
+        }
+    }
+
+    private Task<bool> RemoveAsync(string alias) => SaveAsync([.. _entries.Where(e => e.Alias != alias)]);
+
+    private async Task<bool> SaveAsync(IReadOnlyList<(string Alias, string Person)> entries)
+    {
+        _busy = true;
+        var result = await Settings.SaveAsync([new SettingEdit(SettingCatalogue.ContributorAliases, ContributorAliases.Format(entries), Clear: entries.Count == 0)], Access);
+        _errors = result.Errors;
+        _notes = result.Saved ? ["Saved."] : [];
+        Load();
+        _busy = false;
+        await Changed.InvokeAsync();
+        return result.Saved;
+    }
+}

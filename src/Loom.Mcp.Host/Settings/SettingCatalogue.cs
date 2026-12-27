@@ -6,6 +6,7 @@ public static class SettingCatalogue
     public const string AdminEmail = "Setup:AdminEmail";
     public const string AuthEnabled = "Auth:Enabled";
     public const string AuthProvider = "Auth:Provider";
+    public const string ContributorAliases = "Catalogue:ContributorAliases";
 
     private static readonly string[] ProviderChoices = ["Oidc", "B2C"];
     private static readonly string[] ChatChoices = ["AzureOpenAI", "OpenAI", "OpenAICompatible", "Anthropic"];
@@ -36,6 +37,8 @@ public static class SettingCatalogue
 
         new("Catalogue:ServicePrefixes", "Server settings", "Platform name prefixes", "Optional. Prefixes your repos and services share, for example acme (separate several with semicolons). They help tell your services from third-party ones and group repos into systems. Re-scan after changing.", NeedsRestart: true),
         new("Catalogue:ScanIntervalHours", "Server settings", "Scan every (hours)", "How often the catalogue refreshes on its own.", SettingKind.Number, NeedsRestart: true),
+
+        new(ContributorAliases, "Contributors", "Contributor aliases", "Names that are the same person.", SettingKind.Aliases, NeedsRestart: false),
 
         new("Chat:Provider", "Chat model", "Provider", "Which service answers questions in the chat: Azure OpenAI, OpenAI, OpenAICompatible (Ollama, vLLM, LM Studio, OpenRouter or any server that speaks the OpenAI API) or Anthropic (Claude).", SettingKind.Choice, Choices: ChatChoices),
         new("Chat:Endpoint", "Chat model", "Endpoint", "Azure OpenAI: the resource endpoint, for example https://my-resource.openai.azure.com/. OpenAICompatible: the base URL, for example http://localhost:11434/v1. OpenAI and Anthropic: only to go through a gateway."),

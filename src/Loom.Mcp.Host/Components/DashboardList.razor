@@ -1,0 +1,38 @@
+<MudPaper Outlined="true" Class="pa-3 dash-card">
+    <MudText Typo="Typo.subtitle1"><b>@Title</b></MudText>
+    <MudText Typo="Typo.caption" Class="muted">@Help</MudText>
+    @if (Rows.Count == 0)
+    {
+        <MudText Class="muted mt-2">@Empty</MudText>
+    }
+    else
+    {
+        <ul class="plain mt-2">
+            @foreach (var row in Rows.Take(Shown))
+            {
+                <li class="dash-row">
+                    <MudLink Href="@row.Href">@row.Text</MudLink>
+                    <span class="muted">@row.Detail</span>
+                </li>
+            }
+        </ul>
+        @if (Rows.Count > Shown)
+        {
+            <MudText Typo="Typo.caption">@if (More is null) { <span class="muted">and @(Rows.Count - Shown) more</span> } else { <MudLink Href="@More" Typo="Typo.caption">See all @Rows.Count</MudLink> }</MudText>
+        }
+    }
+</MudPaper>
+
+@code {
+    private const int Shown = 5;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Help { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public IReadOnlyList<(string Text, string Href, string Detail)> Rows { get; set; } = [];
+
+    [Parameter] public string Empty { get; set; } = "Nothing to show.";
+
+    [Parameter] public string? More { get; set; }
+}

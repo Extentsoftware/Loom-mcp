@@ -215,6 +215,18 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_packages_ecosystem_is_stored_with_it()
+    {
+        var ct = CancellationToken.None;
+        var web = new RepoFacts { Name = "web" };
+        web.Packages.Add(new PackageFact("uses", "react", "^18.2.0", "package.json", Ecosystems.Npm));
+
+        await _writer.SaveAsync(new ScanResult([web], []), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, ct);
+
+        (await _reader.GetPackagesAsync(ct)).Should().ContainSingle().Which.Ecosystem.Should().Be("npm");
+    }
+
+    [Fact]
     public async Task Packages_link_the_repo_that_builds_one_to_the_repo_that_uses_it()
     {
         var shared = new RepoFacts { Name = "shared" };
