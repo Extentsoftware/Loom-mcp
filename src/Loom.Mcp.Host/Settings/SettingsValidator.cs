@@ -22,7 +22,7 @@ public static class SettingsValidator
             case SettingKind.Bool when !bool.TryParse(value, out _):
                 errors.Add($"{label}: must be true or false.");
                 break;
-            case SettingKind.List or SettingKind.Patterns when value.Length > MaxListLength:
+            case SettingKind.List or SettingKind.Patterns or SettingKind.Aliases when value.Length > MaxListLength:
                 errors.Add($"{label}: too long (at most {MaxListLength} characters).");
                 break;
             case SettingKind.Patterns:

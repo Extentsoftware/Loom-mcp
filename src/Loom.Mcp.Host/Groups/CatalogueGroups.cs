@@ -4,6 +4,7 @@ using Loom.Mcp.Core.Extraction;
 using Loom.Mcp.Core.Scanning;
 using Loom.Mcp.Host.Discovery;
 using Loom.Mcp.Host.Options;
+using Loom.Mcp.Host.Overview;
 using Loom.Mcp.Host.Persistence;
 using Loom.Mcp.Host.Readme;
 using Loom.Mcp.Host.Scanning;
@@ -151,18 +152,23 @@ public sealed partial class CatalogueGroups
     {
         var extractors = services.GetServices<IFactExtractor>().ToList();
         var naming = PlatformNaming.Parse(options.Value.ServicePrefixes);
-        var reader = new SqliteCatalogueReader(connections, naming);
+        // Aliases are read on every call, so a saved change shows without a restart or a scan.
+        var server = services.GetRequiredService<IConfiguration>();
+        var reader = new SqliteCatalogueReader(connections, naming, () => ContributorAliases.Parse(server[SettingCatalogue.ContributorAliases]));
         var source = new ConfiguredRepoSource(options, services.GetServices<IRepoSourceFactory>());
         var plugins = new DiscoveryPlugins(extractors, configuration);
         var stamp = new DiscoveryStamp(services.GetRequiredService<SettingsDatabase>(), plugins, id == DefaultId ? null : id);
         var briefs = new ReadmeBriefService(
             services.GetRequiredService<IReadmeSummariser>(), new SqliteReadmeBriefStore(connections), services.GetRequiredService<ILogger<ReadmeBriefService>>());
+        var overviews = new RepoOverviewService(
+            reader, new SqliteReadmeBriefStore(connections), new SqliteRepoPurposeStore(connections),
+            services.GetRequiredService<IRepoPurposeWriter>(), services.GetRequiredService<ILogger<RepoOverviewService>>());
         var scans = new CatalogueScanService(
-            new RepoScanner(extractors, naming), source, new SqliteCatalogueWriter(connections), new ScanMonitor(), briefs, plugins, stamp,
+            new RepoScanner(extractors, naming), source, new SqliteCatalogueWriter(connections), new ScanMonitor(), briefs, overviews, plugins, stamp,
             services.GetRequiredService<IHostApplicationLifetime>(), services.GetRequiredService<ILogger<CatalogueScanService>>(),
             summariseReadmes: !untrusted);
         var pipelines = new ProjectPipelineStatusSource(options, reader, PipelineReaders.From(services));
-        _groups[id] = new CatalogueGroup(id, displayName, untrusted, options, connections, reader, source, naming, scans, briefs, pipelines, stamp, new DiscoveryPreview(plugins, source));
+        _groups[id] = new CatalogueGroup(id, displayName, untrusted, options, connections, reader, source, naming, scans, briefs, overviews, pipelines, stamp, new DiscoveryPreview(plugins, source));
     }
 
     [GeneratedRegex("^[A-Za-z0-9]+$")]

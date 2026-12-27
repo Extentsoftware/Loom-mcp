@@ -1,0 +1,198 @@
+@page "/packages"
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h4" GutterBottom="true">Packages</MudText>
+<MudText Class="muted mb-3">NuGet, npm and Python packages the repos declare. <em>Newest</em> is the highest version any repo in this catalogue asks for, not the latest released: no package registry is asked. A range such as ^18.2.0 counts as the version it starts at.</MudText>
+
+@if (_all is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_all.Count == 0)
+{
+    <MudText Class="muted">No packages yet. Run a scan from the Scan page.</MudText>
+}
+else
+{
+    <div class="segment" style="max-width:520px">
+        @foreach (var option in EcosystemOptions)
+        {
+            <button type="button" class="@(_ecosystem == option.Id ? "active" : null)" @onclick="() => Choose(option.Id)">@option.Label (@Count(option.Id))</button>
+        }
+    </div>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3">
+        <MudTextField T="string" Label="Package or repo name" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" @bind-Value="_text" />
+        <MudCheckBox T="bool" Label="Out of date only" @bind-Value="_behindOnly" />
+        <MudCheckBox T="bool" Label="Built in this catalogue only" @bind-Value="_ownOnly" />
+    </MudStack>
+
+    var shown = Shown;
+
+    @if (_picked is { } picked)
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                <MudText Typo="Typo.h6"><span class="mono">@picked.Name</span> <span class="muted">@Ecosystems.DisplayName(picked.Ecosystem)</span></MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => _picked = null" title="Close" />
+            </MudStack>
+            @if (picked.BuiltBy.Count > 0)
+            {
+                <MudText Class="mb-2">Built by @foreach (var repo in picked.BuiltBy) { <MudLink Class="mr-2" Href="@($"repo/{Uri.EscapeDataString(repo)}")">@repo</MudLink> }</MudText>
+            }
+            <Mermaid Pannable="true" Code="@MermaidDiagrams.Package(picked)" />
+            <MudSimpleTable Dense="true" Hover="true" Striped="true">
+                <thead><tr>
+            <SortHeader Column="repo" Label="Repo" Current="_useSort" Sort="SortUses" />
+            <SortHeader Column="version" Label="Declared version" Current="_useSort" Sort="SortUses" />
+            <SortHeader Column="lag" Label="@($"Against newest ({picked.Newest ?? "unknown"})")" Current="_useSort" Sort="SortUses" />
+        </tr></thead>
+                <tbody>
+                @foreach (var use in SortedUses(picked))
+                {
+                    <tr>
+                        <td><MudLink Href="@($"repo/{Uri.EscapeDataString(use.Repo)}")">@use.Repo</MudLink></td>
+                        <td class="mono">@(use.Versions.Count == 0 ? "not stated" : string.Join(", ", use.Versions))</td>
+                        <td class="@(use.Lag > VersionLag.Current ? "bad" : use.Lag == VersionLag.Current ? "ok" : "muted")">@Describe(use.Lag)</td>
+                    </tr>
+                }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+
+    <MudText Class="muted mb-2">@shown.Count packages@(shown.Count > MaxRows ? $", showing the first {MaxRows}" : null). Pick one to see which repos use which version.</MudText>
+    <MudSimpleTable Dense="true" Hover="true" Striped="true">
+        <thead><tr>
+            <SortHeader Column="name" Label="Package" Current="_sort" Sort="SortPackages" />
+            <SortHeader Column="type" Label="Type" Current="_sort" Sort="SortPackages" />
+            <SortHeader Column="repos" Label="Repos" Current="_sort" Sort="SortPackages" />
+            <SortHeader Column="newest" Label="Newest" Current="_sort" Sort="SortPackages" />
+            <SortHeader Column="behind" Label="Behind" Current="_sort" Sort="SortPackages" />
+            <SortHeader Column="spread" Label="Spread" Current="_sort" Sort="SortPackages" />
+        </tr></thead>
+        <tbody>
+        @foreach (var p in shown.Take(MaxRows))
+        {
+            <tr class="@(_picked == p ? "picked" : null)">
+                <td class="mono"><MudLink OnClick="() => _picked = p">@p.Name</MudLink></td>
+                <td>@Ecosystems.DisplayName(p.Ecosystem)</td>
+                <td>@p.Uses.Count</td>
+                <td class="mono">@p.Newest</td>
+                <td class="@(p.Behind > 0 ? "bad" : "muted")">@p.Behind</td>
+                <td>
+                    <div class="lagbar" title="@Spread(p)">
+                        @foreach (var lag in p.Uses.GroupBy(u => u.Lag).OrderBy(g => g.Key))
+                        {
+                            <i class="lag-@lag.Key.ToString().ToLowerInvariant()" style="@Width(lag.Count(), p.Uses.Count)"></i>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    private const int MaxRows = 200;
+
+    private static readonly (string Id, string Label)[] EcosystemOptions =
+    [
+        (string.Empty, "All"),
+        (Ecosystems.NuGet, "NuGet"),
+        (Ecosystems.Npm, "npm"),
+        (Ecosystems.Python, "Python"),
+    ];
+
+    private IReadOnlyList<PackageSummary>? _all;
+    private PackageSummary? _picked;
+    private string _ecosystem = string.Empty;
+    private string? _text;
+    private bool _behindOnly;
+    private bool _ownOnly;
+    private (string Column, bool Descending) _sort = ("repos", true);
+    private (string Column, bool Descending) _useSort = ("lag", true);
+
+    [SupplyParameterFromQuery(Name = "eco")]
+    public string? Eco { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    [SupplyParameterFromQuery(Name = "behind")]
+    public bool? Behind { get; set; }
+
+    private List<PackageSummary> Shown =>
+        Sorted((_all ?? []).Where(p => (_ecosystem.Length == 0 || p.Ecosystem == _ecosystem)
+            && (!_behindOnly || p.Behind > 0)
+            && (!_ownOnly || p.BuiltBy.Count > 0)
+            && (string.IsNullOrWhiteSpace(_text)
+                || p.Name.Contains(_text, StringComparison.OrdinalIgnoreCase)
+                || p.Uses.Any(u => u.Repo.Contains(_text, StringComparison.OrdinalIgnoreCase)))));
+
+    // Sorted before the row limit is applied, so the top of a sort is the top of everything.
+    private List<PackageSummary> Sorted(IEnumerable<PackageSummary> packages) => _sort.Column switch
+    {
+        "name" => Order(packages, p => p.Name, _sort.Descending, StringComparer.OrdinalIgnoreCase),
+        "type" => Order(packages, p => Ecosystems.DisplayName(p.Ecosystem), _sort.Descending, StringComparer.OrdinalIgnoreCase),
+        "newest" => Order(packages, p => DeclaredVersion.Parse(p.Newest), _sort.Descending, VersionOrder),
+        "behind" => Order(packages, p => p.Behind, _sort.Descending),
+        // By the share of repos behind, then by how far.
+        "spread" => Order(packages, p => ((double)p.Behind / p.Uses.Count, p.Worst), _sort.Descending),
+        _ => Order(packages, p => p.Uses.Count, _sort.Descending),
+    };
+
+    private List<PackageRepoUse> SortedUses(PackageSummary package) => _useSort.Column switch
+    {
+        "repo" => Order(package.Uses, u => u.Repo, _useSort.Descending, StringComparer.OrdinalIgnoreCase),
+        "version" => Order(package.Uses, u => u.Versions.Select(DeclaredVersion.Parse).OfType<DeclaredVersion>().Order(VersionOrder).FirstOrDefault(), _useSort.Descending, VersionOrder),
+        _ => Order(package.Uses, u => u.Lag, _useSort.Descending),
+    };
+
+    private static readonly Comparer<DeclaredVersion?> VersionOrder =
+        Comparer<DeclaredVersion?>.Create((a, b) => a is null ? (b is null ? 0 : -1) : b is null ? 1 : a.CompareTo(b));
+
+    private static List<T> Order<T, TKey>(IEnumerable<T> items, Func<T, TKey> key, bool descending, IComparer<TKey>? comparer = null) =>
+        [.. descending ? items.OrderByDescending(key, comparer) : items.OrderBy(key, comparer)];
+
+    private void SortPackages(string column) => _sort = Next(_sort, column, column is "repos" or "newest" or "behind" or "spread");
+
+    private void SortUses(string column) => _useSort = Next(_useSort, column, column is "lag");
+
+    // A second click on a column turns it round; a new column starts with what is usually wanted first.
+    private static (string, bool) Next((string Column, bool Descending) current, string column, bool descendingFirst) =>
+        (column, current.Column == column ? !current.Descending : descendingFirst);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = PackageUsageBuilder.Build(await Reader.GetPackagesAsync(CancellationToken.None));
+        _ecosystem = EcosystemOptions.Any(o => o.Id == Eco) ? Eco! : string.Empty;
+        _text = Query;
+        _behindOnly = Behind == true;
+        // A link from a repo page names one package, so open it.
+        _picked = _all.FirstOrDefault(p => p.Ecosystem == _ecosystem && p.Name.Equals(Query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void Choose(string ecosystem)
+    {
+        _ecosystem = ecosystem;
+        _picked = null;
+    }
+
+    private int Count(string ecosystem) => (_all ?? []).Count(p => ecosystem.Length == 0 || p.Ecosystem == ecosystem);
+
+    private static string Describe(VersionLag lag) => lag switch
+    {
+        VersionLag.Current => "up to date",
+        VersionLag.Patch => "a patch behind",
+        VersionLag.Minor => "a minor version behind",
+        VersionLag.Major => "a major version behind",
+        _ => "cannot tell",
+    };
+
+    private static string Spread(PackageSummary package) =>
+        string.Join(", ", package.Uses.GroupBy(u => u.Lag).OrderBy(g => g.Key).Select(g => $"{g.Count()} {Describe(g.Key)}"));
+
+    private static string Width(int count, int total) =>
+        FormattableString.Invariant($"width:{100.0 * count / total:0.#}%");
+}

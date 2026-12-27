@@ -2,6 +2,7 @@ using Loom.Mcp.Core.Analysis;
 using Loom.Mcp.Core.Sources;
 using Loom.Mcp.Host.Discovery;
 using Loom.Mcp.Host.Options;
+using Loom.Mcp.Host.Overview;
 using Loom.Mcp.Host.Persistence;
 using Loom.Mcp.Host.Readme;
 using Loom.Mcp.Host.Scanning;
@@ -22,6 +23,7 @@ public sealed record CatalogueGroup(
     PlatformNaming Naming,
     CatalogueScanService Scans,
     ReadmeBriefService ReadmeBriefs,
+    RepoOverviewService Overviews,
     IPipelineStatusSource Pipelines,
     DiscoveryStamp Stamp,
     DiscoveryPreview Preview);

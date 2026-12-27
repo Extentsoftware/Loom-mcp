@@ -94,6 +94,7 @@ tr.added td:nth-child(4) { color:var(--ok); font-weight:bold; }
 .diagram.pan { position:relative; overflow:hidden; height:70vh; min-height:360px; cursor:grab; touch-action:none; user-select:none; }
 .diagram.pan.dragging { cursor:grabbing; }
 .pzbar { position:absolute; top:.5rem; right:.5rem; display:flex; gap:.25rem; z-index:2; }
+.pzbar select { background:#fff; color:#1c2430; border:1px solid var(--line); border-radius:4px; padding:.1rem .3rem; cursor:pointer; font:inherit; font-size:.85em; }
 .pzbar button { background:#fff; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:.1rem .6rem; cursor:pointer; }
 .pagetabs { display:flex; gap:.3rem; margin:.6rem 0 1rem; border-bottom:1px solid var(--line); }
 .pagetabs button { background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); padding:.4rem .9rem; cursor:pointer; border-radius:0; }
@@ -130,3 +131,21 @@ tr.added td:nth-child(4) { color:var(--ok); font-weight:bold; }
 .md p { margin:.5rem 0; }
 .md > :first-child { margin-top:0; }
 .md > :last-child { margin-bottom:0; }
+.repo-brief { font-size:1.15rem; font-weight:600; line-height:1.5; }
+.lagbar { display:flex; width:120px; height:.55rem; border-radius:3px; overflow:hidden; background:var(--line); }
+.lagbar i { display:block; height:100%; }
+.lag-current { background:var(--ok); }
+.lag-patch, .lag-minor { background:var(--warn-edge); }
+.lag-major { background:var(--bad); }
+.lag-unknown { background:var(--line); }
+tr.picked td { background:var(--tint); }
+th button.sort { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; white-space:nowrap; }
+th button.sort:hover { color:var(--link); }
+.dash-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:.8rem; margin-bottom:1rem; }
+.dash-tile { display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:.7rem 1rem; text-decoration:none; color:inherit; }
+.dash-tile:hover { background:var(--hover-bg); }
+.dash-tile .figure { font-size:2rem; font-weight:600; line-height:1.2; }
+.dash-tile .figure.bad { color:var(--bad); }
+.dash-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:.8rem; }
+.dash-row { display:flex; justify-content:space-between; gap:1rem; padding:.2rem 0; border-top:1px solid var(--line); }
+.dash-row > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

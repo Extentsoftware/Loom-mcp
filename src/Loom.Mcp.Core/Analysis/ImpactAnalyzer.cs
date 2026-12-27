@@ -57,7 +57,7 @@ public static class ImpactAnalyzer
 
         var packageLinks = PackageLinkResolver.Resolve(data.Packages);
         direct.AddRange(packageLinks.Where(l => l.Publisher.Equals(repo, StringComparison.OrdinalIgnoreCase))
-            .Select(l => new ImpactItem(l.Consumer, l.Probable ? "uses a NuGet package it probably builds" : "uses a NuGet package it builds", Label(l.Package, l.Version))));
+            .Select(l => new ImpactItem(l.Consumer, l.Probable ? $"uses {Ecosystems.WithArticle(l.Ecosystem)} package it probably builds" : $"uses {Ecosystems.WithArticle(l.Ecosystem)} package it builds", Label(l.Package, l.Version))));
 
         var directRepos = direct.Select(d => d.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var indirect = BestFirst(data.Links.Where(l => l.TargetRepo is not null && directRepos.Contains(l.TargetRepo) && !directRepos.Contains(l.Repo) && !l.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)))
@@ -87,7 +87,7 @@ public static class ImpactAnalyzer
                     frontier.Enqueue(link.Consumer);
                     if (!direct.Contains(link.Consumer))
                     {
-                        yield return new ImpactItem(link.Consumer, $"uses a NuGet package built by {link.Publisher}", Label(link.Package, link.Version));
+                        yield return new ImpactItem(link.Consumer, $"uses {Ecosystems.WithArticle(link.Ecosystem)} package built by {link.Publisher}", Label(link.Package, link.Version));
                     }
                 }
             }

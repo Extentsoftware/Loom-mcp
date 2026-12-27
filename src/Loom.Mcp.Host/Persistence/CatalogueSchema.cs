@@ -16,6 +16,8 @@ public static class CatalogueSchema
             Confidence TEXT NOT NULL, Vault TEXT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS ReadmeBriefs (
             Repo TEXT NOT NULL PRIMARY KEY COLLATE NOCASE, TextHash TEXT NOT NULL, Brief TEXT NOT NULL, CreatedAt TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS RepoPurposes (
+            Repo TEXT NOT NULL PRIMARY KEY COLLATE NOCASE, FactsHash TEXT NOT NULL, Purpose TEXT NOT NULL, CreatedAt TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS Hosting (
             Repo TEXT NOT NULL COLLATE NOCASE, Kind TEXT NOT NULL, Evidence TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS DeploymentUnits (
@@ -45,7 +47,7 @@ public static class CatalogueSchema
             TargetRepo TEXT NULL COLLATE NOCASE, SourceFile TEXT NOT NULL, Line INTEGER NOT NULL DEFAULT 0,
             ResolvedBy TEXT NULL, Candidates TEXT NULL);
         CREATE TABLE IF NOT EXISTS Packages (
-            Repo TEXT NOT NULL COLLATE NOCASE, Direction TEXT NOT NULL, Name TEXT NOT NULL COLLATE NOCASE, Version TEXT NULL, SourceFile TEXT NOT NULL);
+            Repo TEXT NOT NULL COLLATE NOCASE, Direction TEXT NOT NULL, Name TEXT NOT NULL COLLATE NOCASE, Version TEXT NULL, SourceFile TEXT NOT NULL, Ecosystem TEXT NOT NULL DEFAULT 'nuget');
         CREATE TABLE IF NOT EXISTS RepoMeta (
             Repo TEXT NOT NULL COLLATE NOCASE, Kind TEXT NOT NULL, Value TEXT NOT NULL, SourceFile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS Contributors (

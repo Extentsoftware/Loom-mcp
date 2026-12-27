@@ -22,7 +22,9 @@ public class DocumentationTests
         var text = DocumentLibrary.McpDocs("http://localhost:5180/");
 
         text.Should().Contain("http://localhost:5180/mcp").And.Contain("http://localhost:5180/health");
-        text.Should().NotContain("{MCP_URL}").And.NotContain("{HEALTH_URL}").And.NotContain("{TOOL_REFERENCE}");
+        text.Should().NotContain("{MCP_URL}").And.NotContain("{HEALTH_URL}").And.NotContain("{TOOL_REFERENCE}").And.NotContain("{CURSOR_INSTALL_URL}");
+        // base64 of {"url":"http://localhost:5180/mcp"}
+        text.Should().Contain("install-mcp?name=loom&config=eyJ1cmwiOiJodHRwOi8vbG9jYWxob3N0OjUxODAvbWNwIn0%3D");
     }
 
     [Fact]

@@ -8,6 +8,7 @@ namespace Loom.Mcp.Host.Rendering;
 public static class MermaidDiagrams
 {
     private const int MaxChannels = 8;
+    private const int MaxVersions = 12;
     private const int MaxParticipants = 6;
     private const int MaxUnitChannels = 8;
     private const int MaxStoresPerFamily = 12;
@@ -31,6 +32,40 @@ public static class MermaidDiagrams
         foreach (var channel in view.BusChannels.Take(MaxChannels))
         {
             AddChannel(graph, channel, view.Repo);
+        }
+
+        return graph.ToString();
+    }
+
+    /// <summary>One package: who builds it, the versions in use and the repos on each, the ones behind marked.</summary>
+    public static string Package(PackageSummary package)
+    {
+        var graph = new MermaidGraph();
+        // The suffix keeps a package from sharing a node with a repo of the same name.
+        var focus = graph.Node($"{package.Name} (package)", "focus");
+        foreach (var publisher in package.BuiltBy)
+        {
+            graph.Edge(graph.Node(publisher), focus, "builds");
+        }
+
+        var groups = package.Uses
+            .GroupBy(u => u.Versions.Count == 0 ? "not stated" : string.Join(", ", u.Versions), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Max(u => u.Lag));
+        foreach (var group in groups.Take(MaxVersions))
+        {
+            // The space keeps a version from sharing a node with a repo of the same name.
+            var lag = group.Max(u => u.Lag);
+            var version = graph.Node(" " + group.Key, lag == VersionLag.Major ? "aci" : lag > VersionLag.Current ? "topic" : "function");
+            graph.Edge(focus, version);
+            foreach (var use in group.Take(MaxParticipants * 2))
+            {
+                graph.Edge(version, graph.Node(use.Repo));
+            }
+
+            if (group.Count() > MaxParticipants * 2)
+            {
+                graph.Edge(version, graph.Node($"+{group.Count() - (MaxParticipants * 2)} more on {group.Key}"), dotted: true);
+            }
         }
 
         return graph.ToString();

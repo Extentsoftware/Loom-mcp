@@ -12,4 +12,7 @@ public enum SettingKind
 
     /// <summary>Regular expressions, one per line.</summary>
     Patterns,
+
+    /// <summary>"alias = person" lines, edited by their own panel.</summary>
+    Aliases,
 }

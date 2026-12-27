@@ -55,4 +55,11 @@ public class MarkdownRendererTests
         MarkdownRenderer.ToHtml(null).Should().BeEmpty();
         MarkdownRenderer.ToHtml("  ").Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("![a](x){onerror=alert(1)}")]
+    [InlineData("# Title {onmouseover=alert(1)}")]
+    [InlineData("[a](https://example.org){onclick=alert(1)}")]
+    public void Text_cannot_add_attributes_to_an_element(string markdown) =>
+        System.Text.RegularExpressions.Regex.IsMatch(MarkdownRenderer.ToHtml(markdown), "<[^>]*\\son\\w+=").Should().BeFalse();
 }

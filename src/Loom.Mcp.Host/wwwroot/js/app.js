@@ -9,6 +9,70 @@ window.loom = (() => {
     return true;
   }
 
+  // Diagram styles, offered on the zoomable diagrams and remembered in this browser.
+  const styleKey = 'loom-diagram-style';
+  const styles = [['lr', 'Left to right'], ['compact', 'Compact'], ['tb', 'Top down']];
+  const wrapAbove = 12;
+
+  function savedStyle() {
+    try {
+      const saved = window.localStorage.getItem(styleKey);
+      return styles.some(([id]) => id === saved) ? saved : 'lr';
+    } catch { return 'lr'; }
+  }
+
+  function restyle(code, style) {
+    if (style === 'tb') { return code.replace(/^flowchart LR/, 'flowchart TB'); }
+    return style === 'compact' ? compact(code) : code;
+  }
+
+  // A hub with dozens of neighbours draws as one very tall column. Those that connect to nothing else, in the same
+  // way, are boxed into a grid with one line to the hub. Invisible links between them make the grid's columns.
+  function compact(code) {
+    if (!code.startsWith('flowchart')) { return code; }
+    const lines = code.split('\n');
+    const edge = /^\s*([ng]\d+) (-->|-\.->)(\|"[^"]*"\|)? ([ng]\d+)\s*$/;
+    const edges = [];
+    const grouped = new Set();
+    let depth = 0;
+    lines.forEach((line, index) => {
+      if (/^\s*subgraph /.test(line)) { depth++; return; }
+      if (/^\s*end\s*$/.test(line)) { depth--; return; }
+      const declared = depth > 0 && /^\s*(n\d+)\[/.exec(line);
+      if (declared) { grouped.add(declared[1]); }
+      const m = edge.exec(line);
+      if (m) { edges.push({ index, from: m[1], arrow: m[2], label: m[3] || '', to: m[4] }); }
+    });
+    const degree = new Map();
+    edges.forEach(e => [e.from, e.to].forEach(id => degree.set(id, (degree.get(id) || 0) + 1)));
+    const alone = id => id[0] === 'n' && degree.get(id) === 1 && !grouped.has(id);
+    const fans = new Map();
+    edges.forEach(e => {
+      const inward = alone(e.from);
+      if (!inward && !alone(e.to)) { return; }
+      const hub = inward ? e.to : e.from;
+      const key = [hub, inward, e.arrow, e.label].join(' ');
+      if (!fans.has(key)) { fans.set(key, { hub, inward, arrow: e.arrow, label: e.label, members: [] }); }
+      fans.get(key).members.push({ leaf: inward ? e.from : e.to, index: e.index });
+    });
+    const drop = new Set();
+    const added = [];
+    [...fans.values()].filter(fan => fan.members.length > wrapAbove).forEach((fan, n) => {
+      const { members, hub, inward, arrow, label } = fan;
+      // Boxes are about three times as wide as they are tall, so there are more rows than columns.
+      const rows = Math.ceil(members.length / Math.max(2, Math.round(Math.sqrt(members.length * 0.75))));
+      added.push(`  subgraph w${n}["${members.length} together"]`);
+      added.push('    direction LR');
+      members.forEach(({ leaf, index }, i) => {
+        drop.add(index);
+        added.push(i + rows < members.length ? `    ${leaf} ~~~ ${members[i + rows].leaf}` : `    ${leaf}`);
+      });
+      added.push('  end');
+      added.push(inward ? `  w${n} ${arrow}${label} ${hub}` : `  ${hub} ${arrow}${label} w${n}`);
+    });
+    return lines.filter((_, index) => !drop.has(index)).concat(added).join('\n');
+  }
+
   async function draw(node, code) {
     if (!init()) {
       node.textContent = code;
@@ -65,6 +129,7 @@ window.loom = (() => {
       apply();
     };
     node.addEventListener('wheel', (e) => {
+      if (e.target.closest('.pzbar')) { return; }
       e.preventDefault();
       const r = node.getBoundingClientRect();
       zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
@@ -92,6 +157,17 @@ window.loom = (() => {
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
       bar.appendChild(b);
     };
+    const select = document.createElement('select');
+    select.title = 'Diagram style';
+    select.setAttribute('aria-label', 'Diagram style');
+    styles.forEach(([id, label]) => select.add(new Option(label, id)));
+    select.value = savedStyle();
+    select.addEventListener('change', async () => {
+      try { window.localStorage.setItem(styleKey, select.value); } catch { /* storage blocked */ }
+      await draw(node, restyle(node.loomCode, select.value));
+      enablePanZoom(node);
+    });
+    bar.appendChild(select);
     const mid = () => { const r = node.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
     add('+', 'Zoom in', () => zoomAt(1.3, ...mid()));
     add('−', 'Zoom out', () => zoomAt(1 / 1.3, ...mid()));
@@ -100,7 +176,16 @@ window.loom = (() => {
   }
 
   return {
-    drawMermaid: async (node, code, pan) => { await draw(node, code); if (pan) { enablePanZoom(node); } },
+    drawMermaid: async (node, code, pan) => {
+      node.loomCode = code;
+      await draw(node, pan ? restyle(code, savedStyle()) : code);
+      if (pan) {
+        // Another diagram on the page may have changed the style since this box was first drawn.
+        enablePanZoom(node);
+        const select = node.querySelector('.pzbar select');
+        if (select) { select.value = savedStyle(); }
+      }
+    },
     drawMermaidIn: async (root) => {
       const nodes = root.querySelectorAll('.mermaid:not([data-processed])');
       for (const node of nodes) {

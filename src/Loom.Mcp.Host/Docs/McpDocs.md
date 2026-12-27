@@ -10,24 +10,102 @@ about the repositories as read-only tools that an AI agent can call.
 | Transport | Streamable HTTP |
 | Endpoint | `{MCP_URL}` |
 | Health check | `{HEALTH_URL}` returns `{"status":"ok"}` |
-| Authentication | None. The host binds to localhost; put it behind authentication before exposing it more widely. |
+| Authentication | Depends on the deployment. See [Signing in](#signing-in). |
 | Server name | `Loom MCP` |
 
-Add it to a client as an HTTP MCP server. For example, with Claude Code:
+### Claude Code
 
 ```powershell
-claude mcp add --transport http loom {MCP_URL}
+claude mcp add --transport http -s user loom {MCP_URL}
 ```
 
-Or in a client that reads a JSON configuration:
+`-s` chooses where the server is saved: `local` (the default: you, this project), `user` (you, every project) or
+`project` (writes `.mcp.json`, to commit for the whole team). Check it with `claude mcp list`, or `/mcp` inside a session.
+
+### Cursor
+
+[Add Loom to Cursor]({CURSOR_INSTALL_URL}) opens Cursor and asks you to confirm. To add it by hand, put this in
+`~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one repository):
 
 ```json
 {
   "mcpServers": {
+    "loom": { "url": "{MCP_URL}" }
+  }
+}
+```
+
+If Cursor was already open, switch the server off and on under **Customize → MCPs**.
+
+### VS Code (GitHub Copilot)
+
+Add `.vscode/mcp.json` to the repository, or run **MCP: Add Server** from the command palette:
+
+```json
+{
+  "servers": {
     "loom": { "type": "http", "url": "{MCP_URL}" }
   }
 }
 ```
+
+### Other clients
+
+Any client that supports remote MCP servers over HTTP can use the endpoint above. A cloud-hosted connector (for example
+in claude.ai) cannot reach a server on localhost or a private network.
+
+### Signing in
+
+With sign-in off, as on a local run, no token is needed. With sign-in on, `/mcp` needs a bearer token.
+
+**Personal access token.** If the deployment offers them, create one on the **Access tokens** page and send it in the
+`Authorization` header. Keep it out of files you commit.
+
+```powershell
+claude mcp add --transport http -s user loom {MCP_URL} --header "Authorization: Bearer <token>"
+```
+
+In Cursor, add the header to the server entry and hold the token in an environment variable:
+
+```json
+{
+  "mcpServers": {
+    "loom": { "url": "{MCP_URL}", "headers": { "Authorization": "Bearer ${env:LOOM_TOKEN}" } }
+  }
+}
+```
+
+In VS Code, have it prompt for the token and store it:
+
+```json
+{
+  "inputs": [{ "type": "promptString", "id": "loom-token", "description": "Loom access token", "password": true }],
+  "servers": {
+    "loom": { "type": "http", "url": "{MCP_URL}", "headers": { "Authorization": "Bearer ${input:loom-token}" } }
+  }
+}
+```
+
+**Browser sign-in (Claude Code).** Ask whoever runs this server for the agent client ID and callback port, then add the
+server with them and choose *Authenticate* for `loom` in `/mcp`:
+
+```powershell
+claude mcp add --transport http --client-id <agent client id> --callback-port <port> -s user loom {MCP_URL}
+```
+
+### Picking up new tools
+
+Clients read the tool list when a session starts. After Loom is updated, start a new chat or switch the server off and on.
+
+### Getting the agent to use it
+
+The agent decides when to call Loom, so say that the question is about your repositories: mention Loom or name the repo.
+A general question such as "which endpoint uploads a document?" may be answered from general knowledge. For example:
+
+- "Using Loom, who calls `billing-api`?"
+- "What would break in our repos if I changed the `Invoices` table?"
+- "Which repo publishes the `order-created` message?"
+- "Is `billing-api` ready to promote to UAT?"
 
 The in-app chat uses the same endpoint (setting `Chat:McpUrl`), so anything it can answer an agent can too.
 
@@ -57,6 +135,7 @@ Results are sized for an agent's context. Where a list could be very long, the t
 | Question | Start with |
 | --- | --- |
 | Which repo is it? | `catalogue_search`, then `catalogue_get_repo` |
+| What does this repo do and how does it fit? | `catalogue_get_repo_overview` |
 | What does this repo do and how is it run? | `catalogue_get_repo`, then `catalogue_get_readme` |
 | Who calls it, whom does it call? | `catalogue_get_dependencies` |
 | What breaks if I change X? | `catalogue_get_impact` (kind: repo, table, topic, message or endpoint) |

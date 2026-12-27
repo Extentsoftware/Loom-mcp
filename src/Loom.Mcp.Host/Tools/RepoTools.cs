@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Loom.Mcp.Host.Insights;
+using Loom.Mcp.Host.Overview;
 using Loom.Mcp.Host.Persistence;
 using Loom.Mcp.Host.Persistence.Views;
 using Loom.Mcp.Host.Readme;
@@ -37,6 +38,15 @@ public static class RepoTools
             ?? throw new McpException($"No repo named '{name}' (or no deployment named '{unit}' in it). Use catalogue_search to find the repo, and catalogue_get_repo without a unit to list its deployments.");
         return full ? detail : RepoDetailTrimmer.Compact(detail);
     }
+
+    [McpServerTool(Name = "catalogue_get_repo_overview", ReadOnly = true)]
+    [Description("Start here to understand a repo. One Markdown document with the same headings for every repo, whatever its README is like: purpose, place in the system (who calls it, what it calls, Service Bus, shared data, packages), what is inside (deployable units, projects, folders, endpoints, data), build and run, who to ask and known gaps. Long lists are capped and name the tool that has the rest.")]
+    public static async Task<string> GetRepoOverviewAsync(
+        RepoOverviewService overviews,
+        [Description("Exact repo name, for example supplier-api.")] string name,
+        CancellationToken cancellationToken = default) =>
+        await overviews.GetAsync(name, cancellationToken)
+            ?? throw new McpException($"No repo named '{name}' in the catalogue. Use catalogue_search to find the repo.");
 
     [McpServerTool(Name = "catalogue_get_readme", ReadOnly = true)]
     [Description("The README of one repo, for setup, architecture and usage notes. Long READMEs come back as a compact AI-written brief made at scan time; short ones come back whole. kind says which, and full=true always returns the whole text.")]

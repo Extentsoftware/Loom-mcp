@@ -13,6 +13,7 @@ public sealed partial class CatalogueScanService(
     ICatalogueWriter writer,
     ScanMonitor monitor,
     Loom.Mcp.Host.Readme.ReadmeBriefService readmeBriefs,
+    Loom.Mcp.Host.Overview.RepoOverviewService overviews,
     DiscoveryPlugins plugins,
     DiscoveryStamp stamp,
     IHostApplicationLifetime lifetime,
@@ -69,6 +70,9 @@ public sealed partial class CatalogueScanService(
                     monitor.Phase("Summarising READMEs");
                     await readmeBriefs.RefreshAsync(result.Repos.Select(r => (r.Name, r.ReadmeText)), cts.Token,
                         (done, total) => monitor.Step("Summarising READMEs", "READMEs", total, done));
+                    monitor.Phase("Describing repos");
+                    await overviews.InferPurposesAsync(result.Repos.Select(r => (r.Name, r.ReadmeText)), cts.Token,
+                        (done, total) => monitor.Step("Describing repos", "repos", total, done));
                 }
 
                 monitor.Complete(result);

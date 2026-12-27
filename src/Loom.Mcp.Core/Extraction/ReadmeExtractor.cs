@@ -38,7 +38,7 @@ public sealed class ReadmeExtractor : IDiscoveryPlugin
     {
         var lines = markdown.Split('\n').Select(l => l.Trim()).ToList();
         var title = lines.FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim();
-        var paragraph = lines.FirstOrDefault(IsProse);
+        var paragraph = OutsideCodeBlocks(lines).FirstOrDefault(IsProse);
         var summary = string.Join(" - ", new[] { title, paragraph }.Where(s => !string.IsNullOrWhiteSpace(s)));
         if (summary.Length == 0)
         {
@@ -48,13 +48,29 @@ public sealed class ReadmeExtractor : IDiscoveryPlugin
         return summary.Length <= MaxLength ? summary : summary[..MaxLength];
     }
 
+    // A command in a code block says how to run the repo, not what it is for.
+    private static IEnumerable<string> OutsideCodeBlocks(IEnumerable<string> lines)
+    {
+        var inCode = false;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("```", StringComparison.Ordinal))
+            {
+                inCode = !inCode;
+            }
+            else if (!inCode)
+            {
+                yield return line;
+            }
+        }
+    }
+
     private static bool IsProse(string line) =>
         line.Length > 20
         && !line.StartsWith('#')
         && !line.StartsWith('[')
         && !line.StartsWith('!')
         && !line.StartsWith('|')
-        && !line.StartsWith("```", StringComparison.Ordinal)
         && !line.StartsWith('<')
         && !line.StartsWith('>');
 }

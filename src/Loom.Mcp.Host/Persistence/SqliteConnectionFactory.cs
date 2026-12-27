@@ -25,6 +25,7 @@ public sealed class SqliteConnectionFactory(IOptions<CatalogueOptions> options)
         ("ServiceLinks", "ResolvedBy", "TEXT NULL"),
         ("ServiceLinks", "Candidates", "TEXT NULL"),
         ("ClientCalls", "TargetConfidence", "TEXT NULL"),
+        ("Packages", "Ecosystem", "TEXT NOT NULL DEFAULT 'nuget'"),
     ];
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
