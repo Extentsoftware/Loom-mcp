@@ -102,6 +102,7 @@ public sealed class SecurityHostTests : IAsyncLifetime
         challenge.Headers.WwwAuthenticate.ToString().Should().Contain("resource_metadata=\"" + _client.BaseAddress + ".well-known/oauth-protected-resource\"");
         meta.StatusCode.Should().Be(HttpStatusCode.OK);
         body.Should().Contain("127.0.0.1:9").And.Contain("00000000-0000-0000-0000-000000000001").And.Contain("/mcp");
+        body.Should().NotContain("offline_access", "some OpenID Connect providers reject a scope they do not know");
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public sealed class SecurityHostTests : IAsyncLifetime
         var meta = await _client.GetStringAsync("/.well-known/oauth-protected-resource", TestContext.Current.CancellationToken);
 
         jwt.TokenValidationParameters.ValidAudiences.Should().Contain(["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-0000000000a9"]);
-        meta.Should().Contain("scopes_supported\":[\"00000000-0000-0000-0000-0000000000a9\"]");
+        meta.Should().Contain("scopes_supported\":[\"00000000-0000-0000-0000-0000000000a9\",\"offline_access\"]");
     }
 
     [Fact]
