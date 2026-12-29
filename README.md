@@ -199,7 +199,7 @@ Chat settings (section `Chat`); the explorer works without them:
 | `Chat:ApiKey` | Needed for `OpenAI` and `Anthropic`, optional for `OpenAICompatible`. Azure OpenAI without a key signs in with `DefaultAzureCredential`. Use user-secrets, the `Chat__ApiKey` environment variable or the Settings page, never a file in the repo |
 | `Chat:Api` | `Responses` or `ChatCompletions` for the OpenAI providers. Blank: Responses for `AzureOpenAI` and `OpenAI` (reasoning models reject tools on chat completions), ChatCompletions for `OpenAICompatible` |
 | `Chat:MaxOutputTokens` | Anthropic only: the most tokens Claude may write in one reply. Default 8192 |
-| `AzureAdB2C:AgentClientId` | Optional. A second B2C app registration for MCP clients (public client, PKCE, no secret). Tokens issued to it are accepted on `/mcp`, and the discovery metadata asks clients to request its scope. Blank means only the main client ID is accepted |
+| `AzureAdB2C:AgentClientId` | Optional. A second B2C app registration for MCP clients (public client, PKCE, no secret). Tokens issued to it are accepted on `/mcp`, and the discovery metadata asks clients to request its scope and `offline_access`. Blank means only the main client ID is accepted |
 | `Chat:McpUrl` | MCP endpoint the agent calls. Must match the URL the host listens on (the Visual Studio profile uses port 5180, matching `Urls` in appsettings.json) |
 
 ### Choosing the chat model
@@ -463,7 +463,7 @@ Production starts with sign-in on and no admin: set `Setup__AdminEmail` at once,
 The host refuses to start with sign-in on and a setting missing.
 
 - **Browser pages** use the sign-in cookie. Everything is behind it except `/health` and the sign-in and sign-out pages.
-- **`/mcp`** needs a bearer token from the same provider, for this app's client ID (or `Oidc:Audience`). Without one it answers `401` with a `WWW-Authenticate` header that points at `/.well-known/oauth-protected-resource`, which names the authority and the scope to request, so an MCP client can start sign-in itself. B2C does not offer dynamic client registration, so a client must be given the client ID. Tested with a real Azure AD B2C token from Claude Code; other providers are covered by host tests only.
+- **`/mcp`** needs a bearer token from the same provider, for this app's client ID (or `Oidc:Audience`). Without one it answers `401` with a `WWW-Authenticate` header that points at `/.well-known/oauth-protected-resource`, which names the authority and the scopes to request, so an MCP client can start sign-in itself. With B2C these include `offline_access`, so the client gets a refresh token and does not have to sign in again each time the access token expires. B2C does not offer dynamic client registration, so a client must be given the client ID. Tested with a real Azure AD B2C token from Claude Code; other providers are covered by host tests only.
 - **The chat page** calls `/mcp` on this same host with a random key made at startup, which never leaves the process.
 
 **Azure AD B2C** (`Auth:Provider` = `B2C`) needs `AzureAdB2C:Instance` (for example `https://contoso.b2clogin.com/`), `AzureAdB2C:Domain`, `AzureAdB2C:ClientId`
@@ -530,7 +530,7 @@ on the fly, so the client must be given a registration made in advance.
 
    Then choose *Authenticate* for `loom` in `/mcp` and sign in. The URL must end in `/mcp`: any other path returns the sign-in page, and the client reports an unexpected `text/html` content type.
 
-**Checks.** `https://<host>/.well-known/oauth-protected-resource` should answer JSON that lists the agent client ID (or the web client ID when there is none) under `scopes_supported`.
+**Checks.** `https://<host>/.well-known/oauth-protected-resource` should answer JSON that lists the agent client ID (or the web client ID when there is none) under `scopes_supported`, followed by `offline_access` for B2C.
 An unauthenticated `POST https://<host>/mcp` should answer `401`. If sign-in completes but `/mcp` still answers `401`, raise the log level for `Microsoft.IdentityModel` to `Debug` and read the
 `IDX` lines, which say whether the signature, lifetime, audience or issuer failed.
 

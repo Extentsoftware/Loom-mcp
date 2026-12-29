@@ -6,7 +6,7 @@ namespace Loom.Mcp.Host.Security;
 
 /// <summary>
 /// Lets an MCP client find out how to sign in (RFC 9728 protected-resource metadata): a 401 from <c>/mcp</c> names the
-/// metadata document, and the document names the sign-in authority and the scope that yields a token for this app.
+/// metadata document, and the document names the sign-in authority and the scopes to ask for.
 /// </summary>
 public static class McpDiscoveryExtensions
 {
@@ -55,7 +55,7 @@ public static class McpDiscoveryExtensions
             {
                 resource = $"{Origin(http.Request)}/mcp",
                 authorization_servers = new[] { profile.Authority },
-                scopes_supported = new[] { profile.Scope },
+                scopes_supported = profile.OfflineAccess ? [profile.Scope, "offline_access"] : new[] { profile.Scope },
                 bearer_methods_supported = HeaderOnly,
                 resource_name = "Loom MCP",
             })).AllowAnonymous();

@@ -128,7 +128,9 @@ public static class SecurityExtensions
         return new SignInProfile(
             $"{policyRoot}/v2.0",
             string.IsNullOrWhiteSpace(b2c.AgentClientId) ? b2c.ClientId : b2c.AgentClientId,
-            $"{policyRoot}/oauth2/v2.0/logout");
+            $"{policyRoot}/oauth2/v2.0/logout",
+            // Without a refresh token the client must sign in again when the access token expires, after an hour by default.
+            OfflineAccess: true);
     }
 
     private static SignInProfile AddOidcSignIn(IServiceCollection services, IConfiguration configuration)
