@@ -25,6 +25,10 @@ system instead of one repo at a time. The same catalogue has a web explorer and 
 - [Message contracts](#message-contracts): where a publisher's copy of a message differs from a consumer's.
 - [Promotion readiness](#pipeline-status-and-promotion-readiness): what is deployed in each stage, and what must go first.
 
+**Look back**
+
+- [Change history](#change-history): the merged work in a repo grouped by ticket key, and every repo that changed under a ticket.
+
 **Know who to ask, and how far to trust the answer**
 
 - [CODEOWNERS owners](#owners-and-tests) and [recent contributors](#recent-contributors) beside affected repos.
@@ -55,6 +59,7 @@ It reads code and configuration without running anything, and it is read-only: i
 | Message fields | records and public properties of message types. See "Message contracts" below |
 | Owners and tests | `CODEOWNERS`, and test files by name. See "Owners and tests" below |
 | Recent contributors | the default branch's commit history. See "Recent contributors" below |
+| Change history and ticket keys | the same commit history. See "Change history" below |
 
 Everything is heuristic. A link that cannot be matched, or matches more than one repo, is left unresolved rather than
 guessed. Test projects and `appsettings.Development.json` / `.Local.json` are ignored.
@@ -82,6 +87,7 @@ All read-only.
 | `catalogue_trace_flow(repo, depth?, direction?)` | calls and messages followed hop by hop, downstream or upstream, each with its evidence |
 | `catalogue_compare_repos(a, b)` | two repos side by side: shared tables, topics, dependencies, hosting |
 | `catalogue_get_recent_changes(repo?, limit?)` | what changed between scans |
+| `catalogue_get_history(repo?, ticket?, since?, limit?)` | merged work grouped by ticket, for a repo or a ticket |
 | `catalogue_get_pipeline_status(repo?, stage?)` | latest deployment per pipeline in each stage, by default DEV, UAT and PROD (live from Azure DevOps) |
 | `catalogue_get_promotion_readiness(repo, stage)` | what must already be deployed before promoting a repo to a stage |
 | `catalogue_get_gaps(repo?)` | where the catalogue probably knows less than it should |
@@ -125,13 +131,29 @@ Affected repos carry their CODEOWNERS owners, and the test files named after the
 
 ### Recent contributors
 
-Each scan counts the commits on a repo's default branch over the last 12 months (up to 1,000), ranking the last 90 days
+Each scan counts the commits on a repo's default branch over the last 12 months (up to 2,000, merges included), ranking the last 90 days
 higher, and keeps the top ten names with their counts and latest commit date. Email addresses are used to merge a person's
 commits and are not stored. Merges and bots are left out; Azure DevOps does not list a commit's parents, so merges there are
 recognised by their message. It shows who has been active, not who owns the code.
 
 History comes from the GitHub or Azure DevOps commits API, using the access the scan already has, or from `git log` for a
 local folder, which needs git on the PATH. A repo whose history cannot be read is still catalogued and says why.
+
+A local folder is read from its default branch (`origin/HEAD`, else `origin/main` or `origin/master`, else, for a clone with no remote, the local
+`main` or `master`), never from whatever is checked out, so it is only as current as the last fetch.
+
+### Change history
+
+The same scan keeps each commit of the last 12 months that reached the default branch: its id, commit date, author, first line and
+the ticket keys (`ABC-123`) anywhere in its message. Merge commits are kept only when they name a ticket, except that Azure
+DevOps does not say which commits are merges, so its `Merged PR n` commits are all kept and can be counted beside the commits
+they merged. A commit date can be earlier than the day the work was merged. Work on a feature
+branch or in an open pull request is not read, and commits by bots are left out. Set `Catalogue:TicketPrefixes` (for example
+`ABC;XYZ`) if other things in your messages look like keys; a change applies after a restart and a scan.
+
+`catalogue_get_history` answers by repo or by ticket. Repos that changed under one ticket are related in time, not proven to
+depend on each other; a ticket across five or more repos is marked broad. Loom does not read Jira. Azure DevOps may shorten
+long messages in its commit list, so a key low in a message can be missed there.
 
 ### Client calls
 
@@ -234,6 +256,7 @@ Add to an agent client as an HTTP MCP server at `http://localhost:5180/mcp`.
 | `Source` | `Local` | `Local` scans git clones under `LocalRoot`; `AzureDevOps` and `GitHub` read over REST, one zip per repo |
 | `LocalRoot` | `repos` | folder holding the clones |
 | `ServicePrefixes` | none | name prefixes your platform puts on repos and services (`acme` for `acme-billing-api`), separated by semicolons. They help tell your services from third-party ones and group repos into systems. Re-scan after changing |
+| `TicketPrefixes` | none | ticket project keys to read from commit messages, separated by semicolons. Blank reads any |
 | `DatabasePath` | `catalogue.db` | SQLite file (a snapshot: each scan replaces it) |
 | `RunOnStartup` / `ScanIntervalHours` | `true` / `24` | scan schedule |
 | `AzureDevOps:Organization` / `Project` | none | the part after `dev.azure.com/`, and the project whose repos are scanned |
@@ -552,9 +575,9 @@ copy it to `profiles/<name>.json` and set `Loom__Profile=<name>`. A missing prof
 - With sign-in off (the default for local runs) the endpoint is unauthenticated and binds to localhost. The catalogue describes internal architecture: put it
   behind authentication before exposing it beyond a developer machine.
 - SQL detection ignores unqualified table names (`FROM Orders`), dynamic SQL built from variables, and ORMs.
-- Local mode reads whatever branch each clone has checked out.
-- Reading contributors from Azure DevOps has only been tested against sample responses. It adds up to ten requests per repo
-  to a scan, and contributors' names are visible to anyone who can use the app and reach the chat model when a question
+- Local mode scans the files of whatever branch each clone has checked out. History and contributors come from the default branch.
+- Reading contributors from Azure DevOps has only been tested against sample responses. It adds up to twenty requests per repo
+  to a scan, and contributors' names, and commit subject lines, are visible to anyone who can use the app and reach the chat model when a question
   pulls them in.
 - Change reports and message contracts are read from text, not compiled code: treat a finding, and the lack of one, as
   something to check.
@@ -575,7 +598,7 @@ copy it to `profiles/<name>.json` and set `Loom__Profile=<name>`. A missing prof
 
 
 Everything here comes from static analysis; impact lists name repos the catalogue can see and say what it cannot (shared libraries, URLs built at run time).
-Not done: Jira links (no provable source in the repos) and Confluence export (writing to an external system is a human decision).
+Not done: reading Jira itself (ticket keys come from commit messages) and Confluence export (writing to an external system is a human decision).
 
 ## Key Vault secrets
 

@@ -24,6 +24,8 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         DELETE FROM SecretRefs WHERE 1 = 1;
         DELETE FROM Packages WHERE 1 = 1;
         DELETE FROM Contributors WHERE 1 = 1;
+        DELETE FROM CommitHistory WHERE 1 = 1;
+        DELETE FROM CommitTickets WHERE 1 = 1;
         """;
 
     public async Task SaveAsync(ScanResult result, DateTimeOffset startedAt, DateTimeOffset finishedAt, CancellationToken cancellationToken)
@@ -54,6 +56,12 @@ public sealed class SqliteCatalogueWriter(SqliteConnectionFactory connections) :
         await Run(connection, transaction,
             "INSERT INTO Contributors (Repo, Name, Commits, RecentCommits, LastCommit, Rank) VALUES (@Repo, @Name, @Commits, @RecentCommits, @LastCommit, @Rank)",
             result.Repos.SelectMany(r => r.Contributors.Select((c, rank) => new { Repo = r.Name, c.Name, c.Commits, c.RecentCommits, LastCommit = c.LastCommit.ToString("O", CultureInfo.InvariantCulture), Rank = rank })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO CommitHistory (Repo, Sha, At, Author, Subject) VALUES (@Repo, @Sha, @At, @Author, @Subject)",
+            result.Repos.SelectMany(r => r.History.Select(h => new { Repo = r.Name, h.Sha, At = h.At.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture), h.Author, h.Subject })), ct);
+        await Run(connection, transaction,
+            "INSERT INTO CommitTickets (Repo, Sha, Ticket) VALUES (@Repo, @Sha, @Ticket)",
+            result.Repos.SelectMany(r => r.History.SelectMany(h => h.Tickets.Select(t => new { Repo = r.Name, h.Sha, Ticket = t }))), ct);
         await Run(connection, transaction,
             "INSERT INTO Hosting (Repo, Kind, Evidence) VALUES (@Repo, @Kind, @Evidence)",
             result.Repos.SelectMany(r => r.Hosting.Select(h => new { Repo = r.Name, h.Kind, h.Evidence })), ct);

@@ -89,6 +89,55 @@ public class RepoScannerTests
     }
 
     [Fact]
+    public async Task History_keeps_commits_and_only_those_merges_that_name_a_ticket()
+    {
+        var at = DateTimeOffset.UtcNow.AddDays(-2);
+        CommitFact[] commits =
+        [
+            new("Sam", "sam@acme.test", at, "a1", "VEL-1 add thing\n\nAlso ATS-2"),
+            new("Sam", "sam@acme.test", at, "a2", "tidy up"),
+            new("Sam", "sam@acme.test", at, "a3", "Merged in feature/VEL-3", IsMerge: true),
+            new("Sam", "sam@acme.test", at, "a4", "Merge branch 'main'", IsMerge: true),
+            new("dependabot[bot]", null, at, "a5", "bump"),
+            new("Sam", "sam@acme.test", at.AddDays(-400), "a6", "VEL-9 too old"),
+        ];
+        var scanner = new RepoScanner([new ReadmeOnly()]);
+        var source = new Source(Good("a") with { History = (_, _) => Task.FromResult(new CommitHistory(commits)) });
+
+        var result = await scanner.ScanAsync(source, TestContext.Current.CancellationToken);
+
+        var history = result.Repos.Single().History;
+        history.Select(h => h.Sha).Should().Equal("a1", "a2", "a3");
+        history[0].Subject.Should().Be("VEL-1 add thing");
+        history[0].Tickets.Should().Equal("VEL-1", "ATS-2");
+    }
+
+    [Fact]
+    public async Task History_is_dated_by_when_the_commit_was_made_not_first_written()
+    {
+        var committed = DateTimeOffset.UtcNow.AddDays(-2);
+        CommitFact[] commits = [new("Sam", null, committed.AddDays(-500), "a1", "VEL-1", CommittedAt: committed)];
+        var scanner = new RepoScanner([new ReadmeOnly()]);
+        var source = new Source(Good("a") with { History = (_, _) => Task.FromResult(new CommitHistory(commits)) });
+
+        var result = await scanner.ScanAsync(source, TestContext.Current.CancellationToken);
+
+        result.Repos.Single().History.Should().ContainSingle().Which.At.Should().Be(committed);
+    }
+
+    [Fact]
+    public async Task History_reads_only_the_ticket_prefixes_it_is_given()
+    {
+        CommitFact[] commits = [new("Sam", null, DateTimeOffset.UtcNow, "a1", "VEL-1 ABC-2")];
+        var scanner = new RepoScanner([new ReadmeOnly()], ticketPrefixes: new HashSet<string> { "VEL" });
+        var source = new Source(Good("a") with { History = (_, _) => Task.FromResult(new CommitHistory(commits)) });
+
+        var result = await scanner.ScanAsync(source, TestContext.Current.CancellationToken);
+
+        result.Repos.Single().History.Single().Tickets.Should().Equal("VEL-1");
+    }
+
+    [Fact]
     public async Task Progress_counts_each_repo_and_its_failures_and_ends_at_linking()
     {
         var scanner = new RepoScanner([new ReadmeOnly()]);

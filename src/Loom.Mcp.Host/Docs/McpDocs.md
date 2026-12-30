@@ -145,6 +145,7 @@ Results are sized for an agent's context. Where a list could be very long, the t
 | What is deployed where, can I promote? | `catalogue_get_pipeline_status`, `catalogue_get_promotion_readiness` |
 | Who uses this Key Vault secret? Which secrets does a repo use? | `catalogue_find_secret_usage` |
 | How do two repos differ? | `catalogue_compare_repos` |
+| What was merged here, and what else changed under the same ticket? | `catalogue_get_history` |
 | What changed, what is missing? | `catalogue_get_recent_changes`, `catalogue_get_gaps` |
 | How fresh is the data? | `catalogue_get_scan_status` |
 

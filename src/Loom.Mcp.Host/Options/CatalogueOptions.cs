@@ -13,6 +13,9 @@ public sealed class CatalogueOptions
     /// <summary>Name prefixes your platform puts on repos and services (semicolon-separated), for example <c>acme</c>. See <c>PlatformNaming</c>. Blank assumes no convention.</summary>
     public string ServicePrefixes { get; set; } = string.Empty;
 
+    /// <summary>Ticket project keys to read from commit messages (semicolon-separated), for example <c>ABC;XYZ</c>. Blank reads any key.</summary>
+    public string TicketPrefixes { get; set; } = string.Empty;
+
     public string DatabasePath { get; set; } = "catalogue.db";
 
     /// <summary>

@@ -47,6 +47,19 @@ public class GitHubRepoSourceTests
     }
 
     [Fact]
+    public async Task History_is_read_from_the_default_branch_so_only_merged_work_is_seen()
+    {
+        var handler = new ScriptedHandler(r => r.RequestUri!.AbsolutePath.StartsWith("/orgs/", StringComparison.Ordinal)
+            ? Json($"[{Repo("goals-api")}]")
+            : Json("[]"));
+
+        var handles = await Source(handler).ListAsync(TestContext.Current.CancellationToken);
+        await handles.Single().History!(DateTimeOffset.UtcNow.AddDays(-1), TestContext.Current.CancellationToken);
+
+        handler.Requests.Last().RequestUri!.PathAndQuery.Should().Contain("commits?sha=main");
+    }
+
+    [Fact]
     public async Task Lists_an_organisation_skipping_archived_and_empty_repos_and_sends_the_token()
     {
         var handler = new ScriptedHandler(_ => Json($"[{Repo("goals-api")},{Repo("old", archived: true)},{Repo("blank", size: 0)}]"));

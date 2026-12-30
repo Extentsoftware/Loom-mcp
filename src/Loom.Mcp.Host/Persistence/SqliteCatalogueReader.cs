@@ -1,3 +1,4 @@
+using System.Globalization;
 using Loom.Mcp.Core.Analysis;
 using Loom.Mcp.Core.Model;
 using Loom.Mcp.Host.Persistence.Mapping;
@@ -131,6 +132,52 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         await using var connection = await connections.OpenAsync(cancellationToken);
         var rows = await QueryRows(connection, "SELECT DISTINCT Name FROM Contributors ORDER BY Name COLLATE NOCASE", null, cancellationToken);
         return [.. rows.Select(r => RowReader.Text(r, "Name")).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public async Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(string? repo, string? ticket, DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        // Only the filters asked for go in: an "@x IS NULL OR" test stops SQLite using an index.
+        var filters = new List<string>();
+        if (repo is not null)
+        {
+            filters.Add("h.Repo = @repo");
+        }
+
+        if (ticket is not null)
+        {
+            filters.Add("t.Ticket = @ticket");
+        }
+
+        if (since is not null)
+        {
+            filters.Add("h.At >= @since");
+        }
+
+        var sql = $"""
+            SELECT h.Repo AS Repo, h.Sha AS Sha, h.At AS At, h.Author AS Author, h.Subject AS Subject, t.Ticket AS Ticket
+            FROM CommitHistory h {(ticket is null ? "LEFT JOIN" : "JOIN")} CommitTickets t ON t.Repo = h.Repo AND t.Sha = h.Sha
+            {(filters.Count == 0 ? string.Empty : "WHERE " + string.Join(" AND ", filters))}
+            ORDER BY h.At DESC, h.Repo, h.Sha, t.Ticket
+            """;
+        var rows = await QueryRows(connection, sql, new { repo, ticket, since = Stamp(since) }, cancellationToken);
+        var people = Aliases;
+        return [.. rows.Select(r => r.ToHistoryEntry(people))];
+    }
+
+    private static string? Stamp(DateTimeOffset? at) => at?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetTicketReposAsync(string repo, DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var dated = since is null
+            ? string.Empty
+            : "AND EXISTS (SELECT 1 FROM CommitHistory h WHERE h.Repo = c.Repo AND h.Sha = c.Sha AND h.At >= @since)";
+        var rows = await QueryRows(connection,
+            $"SELECT DISTINCT c.Ticket AS Ticket, c.Repo AS Repo FROM CommitTickets c WHERE c.Ticket IN (SELECT Ticket FROM CommitTickets WHERE Repo = @repo) {dated} ORDER BY c.Repo COLLATE NOCASE",
+            new { repo, since = Stamp(since) }, cancellationToken);
+        return rows.GroupBy(r => RowReader.Text(r, "Ticket"), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => RowReader.Text(r, "Repo"))], StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlySet<string>> GetReposWithPartialHistoryAsync(CancellationToken cancellationToken)

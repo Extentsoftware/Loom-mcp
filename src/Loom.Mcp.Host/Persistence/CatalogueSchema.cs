@@ -53,6 +53,10 @@ public static class CatalogueSchema
         CREATE TABLE IF NOT EXISTS Contributors (
             Repo TEXT NOT NULL COLLATE NOCASE, Name TEXT NOT NULL, Commits INTEGER NOT NULL, RecentCommits INTEGER NOT NULL,
             LastCommit TEXT NOT NULL, Rank INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS CommitHistory (
+            Repo TEXT NOT NULL COLLATE NOCASE, Sha TEXT NOT NULL, At TEXT NOT NULL, Author TEXT NOT NULL, Subject TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS CommitTickets (
+            Repo TEXT NOT NULL COLLATE NOCASE, Sha TEXT NOT NULL, Ticket TEXT NOT NULL COLLATE NOCASE);
         CREATE TABLE IF NOT EXISTS Changes (
             Id INTEGER PRIMARY KEY AUTOINCREMENT, At TEXT NOT NULL, Repo TEXT NOT NULL COLLATE NOCASE,
             Kind TEXT NOT NULL, ChangeType TEXT NOT NULL, Detail TEXT NOT NULL);
@@ -82,6 +86,9 @@ public static class CatalogueSchema
         CREATE INDEX IF NOT EXISTS IX_Packages_Repo ON Packages (Repo);
         CREATE INDEX IF NOT EXISTS IX_Packages_Name ON Packages (Name);
         CREATE INDEX IF NOT EXISTS IX_Changes_Repo ON Changes (Repo);
+        CREATE INDEX IF NOT EXISTS IX_CommitHistory_Repo ON CommitHistory (Repo, Sha);
+        CREATE INDEX IF NOT EXISTS IX_CommitTickets_Repo ON CommitTickets (Repo, Sha);
+        CREATE INDEX IF NOT EXISTS IX_CommitTickets_Ticket ON CommitTickets (Ticket);
         CREATE INDEX IF NOT EXISTS IX_ServiceLinks_TargetRepo ON ServiceLinks (TargetRepo);
         CREATE INDEX IF NOT EXISTS IX_BusLinks_Topic ON BusLinks (Topic);
         """;

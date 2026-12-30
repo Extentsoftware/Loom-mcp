@@ -40,6 +40,8 @@ public sealed class RepoFacts
 
     public List<ContributorFact> Contributors { get; } = [];
 
+    public List<HistoryFact> History { get; } = [];
+
     public List<SecretRefFact> SecretRefs { get; } = [];
 
     public List<PackageFact> Packages { get; } = [];

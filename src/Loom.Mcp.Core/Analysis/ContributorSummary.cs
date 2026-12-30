@@ -16,7 +16,7 @@ public static class ContributorSummary
     public static IReadOnlyList<ContributorFact> From(IEnumerable<CommitFact> commits, DateTimeOffset now)
     {
         var people = commits
-            .Where(c => c.At >= now.AddDays(-PeriodDays) && !IsBot(c))
+            .Where(c => c.At >= now.AddDays(-PeriodDays) && !c.IsMerge && !IsBot(c))
             .GroupBy(c => (string.IsNullOrWhiteSpace(c.Email) ? c.Author : c.Email).Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => (Name: g.MaxBy(c => c.At)!.Author.Trim(), Commits: g.ToList()))
             // The same person often commits from two addresses, a work one and a hosting service's private one.
@@ -37,7 +37,7 @@ public static class ContributorSummary
             .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .Take(take)];
 
-    private static bool IsBot(CommitFact c) =>
+    internal static bool IsBot(CommitFact c) =>
         c.Author.Contains("[bot]", StringComparison.OrdinalIgnoreCase)
         || c.Author.Contains("Build Service", StringComparison.OrdinalIgnoreCase)
         || c.Author.Equals("dependabot", StringComparison.OrdinalIgnoreCase)

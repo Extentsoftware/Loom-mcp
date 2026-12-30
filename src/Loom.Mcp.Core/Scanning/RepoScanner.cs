@@ -7,7 +7,7 @@ using Loom.Mcp.Core.Sources;
 namespace Loom.Mcp.Core.Scanning;
 
 /// <summary>Runs every extractor over every repo a source offers, then links the repos to each other.</summary>
-public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, PlatformNaming? naming = null)
+public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, PlatformNaming? naming = null, IReadOnlySet<string>? ticketPrefixes = null)
 {
     private const int Parallelism = 4;
 
@@ -50,7 +50,7 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         return new ScanResult(ordered, [.. failures.OrderBy(f => f.Repo, StringComparer.OrdinalIgnoreCase)]);
     }
 
-    private static async Task<bool> ScanOneAsync(RepoHandle handle, string key, IReadOnlyList<IFactExtractor> extractors, ConcurrentBag<RepoFacts> repos, ConcurrentBag<ScanFailure> failures, CancellationToken cancellationToken)
+    private async Task<bool> ScanOneAsync(RepoHandle handle, string key, IReadOnlyList<IFactExtractor> extractors, ConcurrentBag<RepoFacts> repos, ConcurrentBag<ScanFailure> failures, CancellationToken cancellationToken)
     {
         try
         {
@@ -63,7 +63,7 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
                     extractor.Extract(files, facts);
                 }
 
-                await ReadContributorsAsync(handle, facts, cancellationToken);
+                await ReadHistoryAsync(handle, facts, cancellationToken);
 
                 // Extractors read the repo's own name; only then does it take its catalogue name.
                 facts.Name = key;
@@ -82,8 +82,8 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
         }
     }
 
-    // Who works on a repo is extra: failing to read it must not drop the repo from the catalogue.
-    private static async Task ReadContributorsAsync(RepoHandle handle, RepoFacts facts, CancellationToken cancellationToken)
+    // Who works on a repo and what changed are extra: failing to read them must not drop the repo from the catalogue.
+    private async Task ReadHistoryAsync(RepoHandle handle, RepoFacts facts, CancellationToken cancellationToken)
     {
         if (handle.History is null)
         {
@@ -95,9 +95,10 @@ public sealed class RepoScanner(IEnumerable<IFactExtractor> extractors, Platform
             var now = DateTimeOffset.UtcNow;
             var history = await handle.History(now.AddDays(-ContributorSummary.PeriodDays), cancellationToken);
             facts.Contributors.AddRange(ContributorSummary.From(history.Commits, now));
+            facts.History.AddRange(CommitTrail.From(history.Commits, now, ticketPrefixes));
             if (history.Capped)
             {
-                facts.Meta.Add(new RepoMetaFact(RepoMetaKinds.HistoryNote, $"Only the latest {CommitHistory.Limit} commits were counted.", string.Empty));
+                facts.Meta.Add(new RepoMetaFact(RepoMetaKinds.HistoryNote, $"Only the latest {CommitHistory.Limit} commits were read.", string.Empty));
             }
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
