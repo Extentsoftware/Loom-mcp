@@ -1,0 +1,25 @@
+@using System.Globalization
+@if (Items.Count == 0)
+{
+    <p class="dash-muted">Nothing to show.</p>
+}
+else
+{
+    <div class="dash-bubbles">
+        @foreach (var item in Items.Take(5))
+        {
+            var size = Math.Max(44, (int)Math.Round(Math.Sqrt((double)item.Count / Items[0].Count) * 100));
+            <a href="@Href(item.Name)">
+                <span class="dash-bubble @(item == Items[0] ? "first" : null)" style="width:@(size.ToString(CultureInfo.InvariantCulture))px;height:@(size.ToString(CultureInfo.InvariantCulture))px">@item.Count</span>
+                <span class="dash-bubble-name">@item.Name</span>
+            </a>
+        }
+    </div>
+    <div class="dash-muted small">Circle area = number of @Unit</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RankedItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public string Unit { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Func<string, string> Href { get; set; } = DashboardLinks.Repo;
+}

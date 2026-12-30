@@ -4,6 +4,9 @@
   --ok-bg:#f2faf4; --ok-bg2:#eaf6ec; --ok-line:#b7dfc2; --link:#0b57d0; --ok:#1a7f37; --bad:#c0392b; --bad-text:#a33; --tag-text:#0b3d91; --ok-text:#14532d;
   --busy:#7aa7e8; --busy-text:#9a6b00; --focus-ring:#cfdcf8; --blue:#5b8def; --blue2:#2f6fed; --shimmer-a:#8a93a3; --shimmer-b:#222; --removed:#7a2e2e; }
 .doc { max-width:820px; } .doc h1 { margin-bottom:.4rem; } .doc h2 { margin-top:1.8rem; padding-bottom:.2rem; border-bottom:1px solid var(--line); } .doc h3 { font-family:Consolas, monospace; font-size:1rem; margin:1.4rem 0 .3rem; }
+.about h3 { font-family:inherit; font-size:1.1rem; }
+.about a { color:var(--mud-palette-primary); text-decoration:underline; }
+.about table { border-collapse:collapse; margin:.6rem 0 1rem; } .about th, .about td { border:1px solid var(--line); padding:.35rem .7rem; text-align:left; vertical-align:top; }
 code, .mono { font-family: Consolas, monospace; font-size:.9em; }
 .filters { display:flex; gap:.5rem; margin-bottom:1rem; flex-wrap:wrap; }
 .filters label { display:flex; align-items:center; gap:.3rem; color:var(--muted); }

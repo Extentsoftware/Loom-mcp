@@ -91,9 +91,18 @@ public class EstateAnalysisTests
         RepoRoleClassifier.Classify("x", [], [], 3, 0, 0, 0, false).Label.Should().Be("API (called from outside)");
         RepoRoleClassifier.Classify("x", [], [], 0, 0, 1, 2, false).Label.Should().Be("Background worker");
 
-        RepoGapFinder.Find(false, 0, 0, 2, false, false).Should().HaveCount(3);
-        RepoGapFinder.Find(true, 1, 3, 0, false, false).Should().BeEmpty();
+        RepoGapFinder.Find(false, 0, 0, 2, false, false, false).Should().HaveCount(3);
+        RepoGapFinder.Find(true, 1, 3, 0, false, false, true).Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData(false, false, true, true)] // a deployed service with nothing found is worth a look
+    [InlineData(false, false, false, false)] // database deployment, job or worker: no endpoints expected
+    [InlineData(true, false, true, false)] // user interface
+    [InlineData(false, true, true, false)] // database schema repo
+    public void Missing_endpoints_are_a_gap_only_for_a_deployed_service(bool isUi, bool isSchemaOnly, bool deploysService, bool expected) =>
+        RepoGapFinder.Find(true, 2, 0, 0, isUi, isSchemaOnly, deploysService)
+            .Any(g => g.Contains("HTTP endpoints", StringComparison.Ordinal)).Should().Be(expected);
 
     [Theory]
     [InlineData("http://acme-admin-api-{0}:80", true)]

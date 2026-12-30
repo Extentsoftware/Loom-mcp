@@ -1,0 +1,119 @@
+@using System.Globalization
+<div>
+    <h2 class="dash-title">What's moving, what's stuck, what's at risk</h2>
+    <div class="dash-muted">Merged commits on default branches, as of the last scan.</div>
+</div>
+
+@if (!HasHistory)
+{
+    <p class="dash-box">No commit history has been read, so there is no activity to show.</p>
+}
+else
+{
+    <div class="dash-row3">
+        <div class="dash-box dash-count"><b class="moving">@Overview.Active</b><span>repos with merged commits in the last @OverviewBuilder.BusyDays days</span></div>
+        <div class="dash-box dash-count"><b class="stuck">@Overview.Stale</b><span>repos with no commits in a year</span></div>
+        <div class="dash-box dash-count"><b class="risk">@Overview.AtRisk.Count</b><span>repos at risk: @OverviewBuilder.DependedOnCallers or more callers and a warning sign</span></div>
+    </div>
+
+    <section class="dash-box">
+        <div><h3>Hotspots</h3><div class="dash-muted small">Merged commits per week, last @OverviewBuilder.Weeks weeks. Darker is busier.</div></div>
+        @foreach (var spot in Overview.Hotspots)
+        {
+            <a class="dash-hot" href="@DashboardLinks.Repo(spot.Repo)">
+                <b title="@spot.Repo">@spot.Repo</b>
+                <span class="dash-weeks">
+                    @foreach (var week in spot.Weeks)
+                    {
+                        <span class="heat@(Heat(week))" title="@(week == 1 ? "1 commit" : $"{week} commits")"></span>
+                    }
+                </span>
+                <span class="dash-muted small"><b>@spot.Commits</b> commits · <b>@spot.Tickets</b> tickets</span>
+            </a>
+        }
+        @if (Overview.Hotspots.Count == 0)
+        {
+            <p class="dash-muted">No merged commits in the last @OverviewBuilder.Weeks weeks.</p>
+        }
+    </section>
+}
+
+<div class="dash-split">
+    <section class="dash-box">
+        <div><h3>Activity against dependence</h3><div class="dash-muted small">Up: more repos call it. Right: more recent work. Orange or red: one or more warning signs.</div></div>
+        <div class="dash-chart">
+            <div class="dash-quads"><span class="giants">Sleeping giants</span><span class="core">Busy core</span><span class="dormant">Dormant</span><span class="edges">Busy edges</span></div>
+            @foreach (var (dot, bottom) in Placed)
+            {
+                var size = 12 + (int)Math.Round(dot.Dependence * 22);
+                <a class="dash-dot" href="@DashboardLinks.Repo(dot.Repo)" style="left:@Percent(2 + dot.Activity * 68);bottom:@Percent(bottom)"
+                   title="@($"{dot.Repo}: {dot.Callers} callers, {dot.RecentCommits} commits in {OverviewBuilder.BusyDays} days, {dot.Signs} warning signs")">
+                    <i class="signs@(Math.Min(dot.Signs, 2))" style="width:@(size)px;height:@(size)px"></i><span>@dot.Repo</span>
+                </a>
+            }
+        </div>
+    </section>
+    <section class="dash-box">
+        <div><h3>At risk, and why</h3><div class="dash-muted small">No score: each reason is a fact from the scan.</div></div>
+        @foreach (var repo in Overview.AtRisk.Take(Listed))
+        {
+            <div class="dash-risk">
+                <a href="@DashboardLinks.Repo(repo.Repo)"><b>@repo.Repo</b></a>
+                <span class="dash-chips">
+                    <span class="calls">@repo.Callers repos call it</span>
+                    @foreach (var sign in repo.Signs)
+                    {
+                        <span class="@(sign.Strong ? "strong" : "weak")">@sign.Text</span>
+                    }
+                </span>
+            </div>
+        }
+        @if (Overview.AtRisk.Count == 0)
+        {
+            <p class="dash-muted">No depended-on repo has a warning sign.</p>
+        }
+        @if (Overview.AtRisk.Count > Listed)
+        {
+            <div class="dash-muted small">and @(Overview.AtRisk.Count - Listed) more</div>
+        }
+    </section>
+</div>
+
+@code {
+    private const int Listed = 6;
+
+    // Labels closer than this would be written over each other.
+    private const double LabelHeight = 5.5;
+    private const double LabelWidth = 24;
+
+    [Parameter, EditorRequired] public DashboardOverview Overview { get; set; } = null!;
+    [Parameter] public bool HasHistory { get; set; }
+
+    private IEnumerable<(ChartDot Dot, double Bottom)> Placed
+    {
+        get
+        {
+            var placed = new List<(ChartDot Dot, double Bottom)>();
+            foreach (var dot in Overview.Chart.OrderBy(d => d.Dependence))
+            {
+                var bottom = 4 + (dot.Dependence * 80);
+                while (placed.Any(p => Math.Abs(p.Dot.Activity - dot.Activity) * 68 < LabelWidth && Math.Abs(p.Bottom - bottom) < LabelHeight))
+                {
+                    bottom += 1;
+                }
+
+                placed.Add((dot, Math.Min(bottom, 94)));
+            }
+
+            return placed;
+        }
+    }
+
+    private int Heat(int commits)
+    {
+        var most = Overview.Hotspots.SelectMany(h => h.Weeks).DefaultIfEmpty(0).Max();
+        return commits == 0 ? 0 : (int)Math.Ceiling(commits * 5.0 / most);
+    }
+
+    private static string Percent(double value) => value.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+}

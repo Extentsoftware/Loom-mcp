@@ -1,0 +1,84 @@
+<div class="dash-headline">
+    <div class="dash-kicker">Estate briefing · scanned @ScannedAgo</div>
+    <h2>@RepoCount repos scanned. @Failures failed, and @GapRepos have something the catalogue could not see.</h2>
+</div>
+
+<div class="dash-row4">
+    @foreach (var tile in Tiles)
+    {
+        <a class="dash-box dash-stat" href="@tile.Href">
+            <span class="dash-badge @tile.Tone"><DashIcon Name="@tile.Icon" Size="28" /></span>
+            <span class="dash-figure">@tile.Count</span>
+            <span class="dash-muted">@tile.Label</span>
+        </a>
+    }
+</div>
+
+<div class="dash-row3">
+    <section class="dash-box">
+        <h3><DashIcon Name="fail" /> Start here</h3>
+        @foreach (var todo in Todos)
+        {
+            <a class="dash-todo" href="@todo.Href">
+                <span class="dash-badge round @todo.Tone"><DashIcon Name="@todo.Icon" Size="22" /></span>
+                <span><b>@todo.Title</b><span class="dash-muted">@todo.Detail</span></span>
+                <span class="dash-arrow" aria-hidden="true">→</span>
+            </a>
+        }
+        @if (Todos.Count == 0)
+        {
+            <p class="dash-muted">Nothing needs doing first.</p>
+        }
+    </section>
+    <section class="dash-box">
+        <h3><DashIcon Name="calls" /> Most called</h3>
+        <RankedBars Items="MostCalled" Unit="caller" Icon="repo" Href="DashboardLinks.Repo" Empty="No calls between repos were matched." />
+    </section>
+    <section class="dash-box pink">
+        <h3><DashIcon Name="table" /> Most shared tables</h3>
+        <RankedBars Items="MostShared" Unit="repo" Icon="table" Href="DashboardLinks.Table" Empty="No table is used by more than one repo." />
+    </section>
+</div>
+
+@code {
+    [Parameter] public string ScannedAgo { get; set; } = string.Empty;
+    [Parameter] public int RepoCount { get; set; }
+    [Parameter] public int Failures { get; set; }
+    [Parameter] public int GapRepos { get; set; }
+    [Parameter] public int BehindPackages { get; set; }
+    [Parameter] public int OneEndedChannels { get; set; }
+    [Parameter] public IReadOnlyList<RankedItem> MostCalled { get; set; } = [];
+    [Parameter] public IReadOnlyList<RankedItem> MostShared { get; set; } = [];
+
+    private (string Icon, string Tone, int Count, string Label, string Href)[] Tiles =>
+    [
+        ("fail", "red", Failures, "scan failures", "scan"),
+        ("gap", "orange", GapRepos, "repos with gaps", "gaps"),
+        ("package", "amber", BehindPackages, "packages a major version behind", "packages?behind=true"),
+        ("channel", "blue", OneEndedChannels, "channels with a missing end", "bus"),
+    ];
+
+    private List<(string Icon, string Tone, string Title, string Detail, string Href)> Todos
+    {
+        get
+        {
+            var todos = new List<(string, string, string, string, string)>();
+            if (Failures > 0)
+            {
+                todos.Add(("fail", "red", $"Fix {Failures} failed scan{(Failures == 1 ? "" : "s")}", "Every figure leaves them out", "scan"));
+            }
+
+            if (BehindPackages > 0)
+            {
+                todos.Add(("package", "amber", "Plan package upgrades", $"{BehindPackages} a major version behind", "packages?behind=true"));
+            }
+
+            if (OneEndedChannels > 0)
+            {
+                todos.Add(("channel", "blue", "Check one-ended channels", $"{OneEndedChannels} to confirm or retire", "bus"));
+            }
+
+            return todos;
+        }
+    }
+}
