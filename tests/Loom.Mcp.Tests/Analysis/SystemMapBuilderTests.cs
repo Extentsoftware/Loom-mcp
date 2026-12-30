@@ -47,6 +47,22 @@ public sealed class SystemMapBuilderTests
     }
 
     [Fact]
+    public void Commits_to_a_left_out_repo_put_nobody_on_the_map()
+    {
+        var map = SystemMapBuilder.Build(
+            Estate(),
+            [
+                new ActivityCommit("billing-api", "a", Now.AddDays(-2), "Sam", null),
+                new ActivityCommit("account-web", "b", Now.AddDays(-3), "Kim", null),
+            ],
+            Now,
+            excluded: ActivityExclusions.Parse("billing-api"));
+
+        map.People.Select(p => p.Name).Should().Equal("Kim");
+        map.Systems.Select(s => s.Name).Should().Contain("billing");
+    }
+
+    [Fact]
     public void The_same_systems_are_always_placed_the_same_and_inside_the_frame()
     {
         var first = SystemMapBuilder.Build(Estate(), [], Now);

@@ -1,7 +1,13 @@
 @using System.Globalization
 <div>
     <h2 class="dash-title">What's moving, what's stuck, what's at risk</h2>
-    <div class="dash-muted">Merged commits on default branches, as of the last scan.</div>
+    <div class="dash-muted">
+        Merged commits on default branches, as of the last scan.
+        @if (LeftOut > 0)
+        {
+            <a href="settings">@(LeftOut == 1 ? "1 repo is" : $"{LeftOut} repos are") left out.</a>
+        }
+    </div>
 </div>
 
 @if (!HasHistory)
@@ -88,6 +94,7 @@ else
 
     [Parameter, EditorRequired] public DashboardOverview Overview { get; set; } = null!;
     [Parameter] public bool HasHistory { get; set; }
+    [Parameter] public int LeftOut { get; set; }
 
     private IEnumerable<(ChartDot Dot, double Bottom)> Placed
     {

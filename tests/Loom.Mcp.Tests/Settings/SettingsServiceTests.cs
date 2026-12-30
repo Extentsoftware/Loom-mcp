@@ -73,6 +73,18 @@ public class SettingsServiceTests
     }
 
     [Fact]
+    public async Task Repos_left_out_of_activity_apply_as_soon_as_they_are_saved()
+    {
+        using var h = new SettingsHarness();
+
+        var result = await h.Service.SaveAsync([new SettingEdit(SettingCatalogue.ActivityExclusions, "acme-specs\nacme-docs")], await UnlockedAsync(h));
+
+        result.Saved.Should().BeTrue();
+        h.Configuration[SettingCatalogue.ActivityExclusions].Should().Be("acme-specs\nacme-docs");
+        h.Service.RestartPending.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Settings_that_are_not_in_the_catalogue_cannot_be_written()
     {
         using var h = new SettingsHarness();

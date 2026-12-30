@@ -49,6 +49,22 @@ public sealed class OverviewBuilderTests
     }
 
     [Fact]
+    public void A_left_out_repo_is_not_counted_charted_or_listed()
+    {
+        var summary = Summary(called: [new("acme-specs", 9), new("core", 6)], quiet: ["acme-specs", "core"]);
+
+        var overview = OverviewBuilder.Build(
+            summary, [Commit("acme-specs", "a", 1), Commit("web", "b", 1)], new HashSet<string>(), Now,
+            ActivityExclusions.Parse(" ACME-Specs \r\n\n"));
+
+        overview.Active.Should().Be(1);
+        overview.Stale.Should().Be(1);
+        overview.Hotspots.Select(h => h.Repo).Should().Equal("web");
+        overview.AtRisk.Select(r => r.Repo).Should().Equal("core");
+        overview.Chart.Select(d => d.Repo).Should().BeEquivalentTo("core", "web");
+    }
+
+    [Fact]
     public void The_chart_places_the_busiest_right_and_the_most_called_top()
     {
         var overview = OverviewBuilder.Build(

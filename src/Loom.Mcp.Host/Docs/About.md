@@ -109,7 +109,7 @@ The [Dashboard](dashboard) has four pages drawn from the last scan:
 
 - **Morning briefing**: the headline counts and where to start.
 - **State at a glance**: one square for every repo, the most called repos and the most shared tables.
-- **Activity and risk**: where merged commits are happening, and repos that 5 or more others call that also carry a warning sign. There is no risk score.
+- **Activity and risk**: where merged commits are happening, and repos that 5 or more others call that also carry a warning sign. There is no risk score. A repo that a tool commits to can be left out of this page and the next, on [Settings](settings).
 - **Who is on what**: a 3D map of systems and the people with merged commits in them in the last 30 days. Drag to rotate, or click a person or a system. A system is the first word of a repo name, so it is a likely grouping rather than a proven one.
 
 [Dashboard details](dashboard/details) holds the full lists. [Gaps](gaps) lists where the catalogue probably knows less than it should.
