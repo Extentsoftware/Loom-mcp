@@ -187,6 +187,28 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         return rows.Select(r => RowReader.Text(r, "Repo")).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    public async Task<IReadOnlyList<ActivityCommit>> GetActivityAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var rows = await QueryRows(connection, """
+            SELECT h.Repo AS Repo, h.Sha AS Sha, h.At AS At, h.Author AS Author, t.Ticket AS Ticket
+            FROM CommitHistory h LEFT JOIN CommitTickets t ON t.Repo = h.Repo AND t.Sha = h.Sha
+            WHERE h.At >= @since
+            """, new { since = Stamp(since) }, cancellationToken);
+        var people = Aliases;
+        return [.. rows.Select(r => new ActivityCommit(
+            RowReader.Text(r, "Repo"), RowReader.Text(r, "Sha"),
+            DateTimeOffset.Parse(RowReader.Text(r, "At"), CultureInfo.InvariantCulture),
+            people.Resolve(RowReader.Text(r, "Author")), RowReader.OptionalText(r, "Ticket")))];
+    }
+
+    public async Task<IReadOnlySet<string>> GetReposWithoutReadmeAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var rows = await QueryRows(connection, "SELECT Name FROM Repos WHERE ReadmeText IS NULL OR ReadmeText = ''", null, cancellationToken);
+        return rows.Select(r => RowReader.Text(r, "Name")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     private ContributorAliases Aliases => aliases?.Invoke() ?? ContributorAliases.None;
 
     public async Task<IReadOnlyList<BusMapGroup>> GetBusMapAsync(string? text, CancellationToken cancellationToken)

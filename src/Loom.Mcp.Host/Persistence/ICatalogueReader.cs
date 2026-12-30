@@ -36,6 +36,11 @@ public interface ICatalogueReader
     /// <summary>Repos whose commit history could not be read, or only in part.</summary>
     Task<IReadOnlySet<string>> GetReposWithPartialHistoryAsync(CancellationToken cancellationToken);
 
+    /// <summary>Merged commits since the date, once for each ticket named, with contributor aliases applied.</summary>
+    Task<IReadOnlyList<ActivityCommit>> GetActivityAsync(DateTimeOffset since, CancellationToken cancellationToken);
+
+    Task<IReadOnlySet<string>> GetReposWithoutReadmeAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<BusMapGroup>> GetBusMapAsync(string? text, CancellationToken cancellationToken);
 
     Task<DependencyView?> GetDependenciesAsync(string name, CancellationToken cancellationToken);

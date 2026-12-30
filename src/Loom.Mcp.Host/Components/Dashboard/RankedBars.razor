@@ -1,0 +1,26 @@
+@if (Items.Count == 0)
+{
+    <p class="dash-muted">@Empty</p>
+}
+else
+{
+    var most = Items[0].Count;
+    foreach (var item in Items.Take(5))
+    {
+        <a class="dash-bar" href="@Href(item.Name)">
+            <span class="dash-bar-icon"><DashIcon Name="@Icon" Size="16" /></span>
+            <span class="dash-bar-body">
+                <span class="dash-bar-text"><span title="@item.Name">@item.Name</span><span class="dash-muted"><b>@item.Count</b> @(item.Count == 1 ? Unit : Unit + "s")</span></span>
+                <span class="dash-track"><span style="width:@(Math.Max(2, item.Count * 100 / most))%"></span></span>
+            </span>
+        </a>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RankedItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public string Unit { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Func<string, string> Href { get; set; } = DashboardLinks.Repo;
+    [Parameter] public string Empty { get; set; } = string.Empty;
+}

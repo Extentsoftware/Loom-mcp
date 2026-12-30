@@ -1,0 +1,55 @@
+<div>
+    <h2 class="dash-title">Your estate at a glance</h2>
+    <div class="dash-muted">One square for every repo. Last scan @ScannedAgo.</div>
+</div>
+
+<div class="dash-split">
+    <section class="dash-box">
+        <div class="dash-cells">
+            @for (var i = 0; i < Failures; i++)
+            {
+                <a class="dash-cell failed" href="scan" title="A repo that failed to scan"><span class="dash-sr">A repo that failed to scan</span></a>
+            }
+            @foreach (var repo in Ordered)
+            {
+                var gaps = WithGaps.Contains(repo);
+                <a class="dash-cell @(gaps ? "gaps" : null)" href="@DashboardLinks.Repo(repo)" title="@(gaps ? repo + ": has gaps" : repo)" tabindex="-1"><span class="dash-sr">@repo</span></a>
+            }
+        </div>
+        <div class="dash-key">
+            <span><i class="gaps"></i>@WithGaps.Count with gaps</span>
+            <span><i class="failed"></i>@Failures failed to scan</span>
+            <span><i></i>no gaps found</span>
+        </div>
+    </section>
+    <section class="dash-box">
+        <h3><DashIcon Name="repo" /> @Repos.Count repos</h3>
+        <a class="dash-fact" href="gaps"><DashIcon Name="gap" Size="28" /><b>@WithGaps.Count</b><span class="dash-muted">repos with gaps</span></a>
+        <a class="dash-fact" href="packages?behind=true"><DashIcon Name="package" Size="28" /><b>@BehindPackages</b><span class="dash-muted">packages a major version behind</span></a>
+        <a class="dash-fact" href="bus"><DashIcon Name="channel" Size="28" /><b>@OneEndedChannels</b><span class="dash-muted">channels with a missing end</span></a>
+    </section>
+</div>
+
+<div class="dash-row2">
+    <section class="dash-box">
+        <h3><DashIcon Name="calls" /> Most called</h3>
+        <RankedBubbles Items="MostCalled" Unit="callers" Href="DashboardLinks.Repo" />
+    </section>
+    <section class="dash-box pink">
+        <h3><DashIcon Name="table" /> Most shared tables</h3>
+        <RankedBubbles Items="MostShared" Unit="repos" Href="DashboardLinks.Table" />
+    </section>
+</div>
+
+@code {
+    [Parameter] public string ScannedAgo { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<string> Repos { get; set; } = [];
+    [Parameter] public IReadOnlySet<string> WithGaps { get; set; } = new HashSet<string>();
+    [Parameter] public int Failures { get; set; }
+    [Parameter] public int BehindPackages { get; set; }
+    [Parameter] public int OneEndedChannels { get; set; }
+    [Parameter] public IReadOnlyList<RankedItem> MostCalled { get; set; } = [];
+    [Parameter] public IReadOnlyList<RankedItem> MostShared { get; set; } = [];
+
+    private IEnumerable<string> Ordered => Repos.OrderByDescending(WithGaps.Contains).ThenBy(r => r, StringComparer.OrdinalIgnoreCase);
+}

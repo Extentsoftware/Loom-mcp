@@ -1,0 +1,104 @@
+@page "/dashboard/details"
+@using System.Globalization
+@inject ICatalogueReader Reader
+@inject Loom.Mcp.Host.Discovery.DiscoveryStamp Stamp
+
+<MudText Typo="Typo.h4" GutterBottom="true">Dashboard details</MudText>
+<MudLink Href="dashboard" Class="mb-2">Back to the dashboard</MudLink>
+
+@if (_summary is null || _status is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else if (_status.FinishedAt is null)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Nothing has been scanned yet. <MudLink Href="scan">Run a scan</MudLink> to fill the dashboard.</MudAlert>
+}
+else
+{
+    <MudText Class="muted mb-3">Last scan @Age(_status.FinishedAt): @_status.RepoCount repos, @_status.FailureCount failed. <MudLink Href="scan">Scan</MudLink></MudText>
+    @if (_status.FailureCount > 0 || Stamp.IsStale())
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+            @if (_status.FailureCount > 0) { <div>@_status.FailureCount repos failed to scan, so the figures below leave them out.</div> }
+            @if (Stamp.IsStale()) { <div>The discovery rules have changed since this scan. Scan again to apply them.</div> }
+        </MudAlert>
+    }
+
+    <div class="dash-tiles">
+        @foreach (var tile in Tiles)
+        {
+            <a class="dash-tile" href="@tile.Href"><span class="figure @(tile.Count > 0 && tile.Concern ? "bad" : null)">@tile.Count</span><span class="muted">@tile.Label</span></a>
+        }
+    </div>
+
+    <div class="dash-grid">
+        <DashboardList Title="What changed" Help="Added or removed by the latest scan." More="changes" Empty="The latest scan found no differences."
+                       Rows="@([.. _changes.Select(c => ($"{(c.ChangeType == "added" ? "+" : "−")} {c.Detail}", RepoLink(c.Repo), c.Repo))])" />
+        <DashboardList Title="Needs attention" Help="Where the catalogue probably knows less than it should." More="gaps" Empty="No gaps found."
+                       Rows="@([.. _gaps.Select(g => (g.Repo, RepoLink(g.Repo), g.Gaps.Count == 1 ? g.Gaps[0] : $"{g.Gaps.Count} gaps"))])" />
+        <DashboardList Title="Packages a major version behind" Help="Compared with the newest version any repo here uses." More="packages?behind=true" Empty="No package is a major version behind."
+                       Rows="@([.. _summary.MajorBehindPackages.OrderByDescending(p => p.Behind).Select(p => (p.Name, $"packages?eco={p.Ecosystem}&q={Uri.EscapeDataString(p.Name)}", $"{p.Behind} of {p.Uses.Count} repos behind"))])" />
+        <DashboardList Title="Repos furthest behind" Help="Packages each repo has a major version behind." Empty="No repo is a major version behind."
+                       Rows="@([.. _summary.ReposFurthestBehind.Select(r => (r.Name, RepoLink(r.Name), Plural(r.Count, "package")))])" />
+        <DashboardList Title="Published, no consumer found" Help="Possibly dead, or consumed somewhere the scan cannot see." Empty="Every published channel has a consumer."
+                       Rows="@([.. _summary.NoConsumer.Select(c => Channel(c, c.Publishers.Concat(c.ProbablePublishers)))])" />
+        <DashboardList Title="Consumed, no publisher found" Help="Possibly dead, or published somewhere the scan cannot see." Empty="Every consumed channel has a publisher."
+                       Rows="@([.. _summary.NoPublisher.Select(c => Channel(c, c.Consumers))])" />
+        <DashboardList Title="Most called" Help="Repos with the most other repos calling them: change with care." Empty="No calls between repos were matched."
+                       Rows="@([.. _summary.MostCalled.Select(r => (r.Name, RepoLink(r.Name), Plural(r.Count, "caller")))])" />
+        <DashboardList Title="Most shared tables" Help="Table names used by the most repos. The same name may be in different databases." Empty="No table is used by more than one repo."
+                       Rows="@([.. _summary.MostSharedTables.Select(t => (t.Name, $"impact?kind=table&q={Uri.EscapeDataString(t.Name)}", Plural(t.Count, "repo")))])" />
+        <DashboardList Title="One person knows it" Help="One name made at least 80% of 10 or more commits in the last year." Empty="@(_summary.HasHistory ? "No repo depends on one person." : "No commit history has been read.")"
+                       Rows="@([.. _summary.SolePeople.Select(s => (s.Repo, RepoLink(s.Repo), $"{s.Person}, {s.Commits} of {s.Total}"))])" />
+        <DashboardList Title="No commits in a year" Help="Possibly finished, possibly abandoned." Empty="@(_summary.HasHistory ? "Every repo has had a commit." : "No commit history has been read.")"
+                       Rows="@([.. _summary.QuietRepos.Select(r => (r, RepoLink(r), string.Empty))])" />
+    </div>
+}
+
+@code {
+    private DashboardSummary? _summary;
+    private ScanStatus? _status;
+    private IReadOnlyList<ChangeEntry> _changes = [];
+    private IReadOnlyList<RepoGaps> _gaps = [];
+
+    private (string Label, int Count, string Href, bool Concern)[] Tiles =>
+    [
+        ("scan failures", _status!.FailureCount, "scan", true),
+        ("changes in the latest scan", _changes.Count, "changes", false),
+        ("repos with gaps", _gaps.Count, "gaps", true),
+        ("packages a major version behind", _summary!.MajorBehindPackages.Count, "packages?behind=true", true),
+        ("channels with a missing end", _summary.NoConsumer.Count + _summary.NoPublisher.Count, "bus", true),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ct = CancellationToken.None;
+        _status = await Reader.GetScanStatusAsync(ct);
+        _gaps = [.. (await Reader.GetGapsAsync(ct)).Where(g => g.Gaps.Count > 0).OrderByDescending(g => g.Gaps.Count)];
+        // The change log keeps 90 days; only the rows stamped by the latest scan belong here.
+        _changes = [.. (await Reader.GetChangesAsync(null, ChangeDetector.MaxChangesPerScan, ct)).Where(c => c.At == _status.FinishedAt)];
+        _summary = DashboardBuilder.Build(await Reader.GetEstateAsync(ct), await Reader.GetReposWithPartialHistoryAsync(ct));
+    }
+
+    private static string RepoLink(string repo) => $"repo/{Uri.EscapeDataString(repo)}";
+
+    private static (string, string, string) Channel(BusMapGroup channel, IEnumerable<BusParticipant> present)
+    {
+        var name = channel.Topics.Concat(channel.MessageTypes).FirstOrDefault() ?? string.Empty;
+        return (name, $"bus?q={Uri.EscapeDataString(name)}", string.Join(", ", present.Select(p => p.Repo).Distinct(StringComparer.OrdinalIgnoreCase)));
+    }
+
+    private static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    private static string Age(string finishedAt)
+    {
+        if (!DateTimeOffset.TryParse(finishedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+        {
+            return finishedAt;
+        }
+
+        var ago = DateTimeOffset.UtcNow - at;
+        return ago.TotalHours < 1 ? "less than an hour ago" : ago.TotalDays < 1 ? Plural((int)ago.TotalHours, "hour") + " ago" : Plural((int)ago.TotalDays, "day") + " ago";
+    }
+}
