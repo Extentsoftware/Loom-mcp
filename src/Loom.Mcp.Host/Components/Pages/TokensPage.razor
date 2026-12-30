@@ -6,10 +6,11 @@
 @inject IAccessTokenStore Tokens
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
+@inject IDialogService Dialogs
 
 <MudText Typo="Typo.h4" GutterBottom="true">Access tokens</MudText>
 <MudText Class="muted mb-3">For agents and scripts that cannot sign in through the provider. Send the token as <span class="mono">Authorization: Bearer ...</span> to <span class="mono">@McpUrl</span>.
-    A token acts as you and can read the whole catalogue. It is shown once; only a hash is kept. Revoke it here if it leaks.</MudText>
+    A token acts as you and can read the whole catalogue. It is shown once; only a hash is kept. Revoke it here if it leaks, or delete it to remove it from the list too. Only you can see your tokens.</MudText>
 
 @if (!Auth.Enabled)
 {
@@ -73,6 +74,7 @@ else
                     {
                         <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => RevokeAsync(t)">Revoke</MudButton>
                     }
+                    <MudButton Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(t)">Delete</MudButton>
                 </td>
             </tr>
         }
@@ -143,6 +145,29 @@ else
             await Tokens.RevokeAsync(_owner, token.Id, CancellationToken.None);
             await LoadAsync();
         }
+    }
+
+    private async Task DeleteAsync(AccessTokenInfo token)
+    {
+        if (_owner is null)
+        {
+            return;
+        }
+
+        var warning = token.IsActive(DateTimeOffset.UtcNow) ? " Anything still using it will stop working." : string.Empty;
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Delete token", $"Delete \"{token.Name}\"?{warning} This cannot be undone.", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await Tokens.DeleteAsync(_owner, token.Id, CancellationToken.None);
+        if (_created?.Info.Id == token.Id)
+        {
+            _created = null;
+        }
+
+        await LoadAsync();
     }
 
     private async Task CopyAsync()
