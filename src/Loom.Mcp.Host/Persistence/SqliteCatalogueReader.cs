@@ -299,12 +299,14 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var rows = await QueryRows(connection, sql, null, cancellationToken);
         var unresolvedByRepo = (await Query<UnmatchedUrl>(connection, "SELECT Repo, Url FROM ServiceLinks WHERE TargetRepo IS NULL", null, cancellationToken))
             .Where(l => ServiceUrl.ShouldMatchARepo(l.Url, naming)).GroupBy(l => l.Repo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var services = (await QueryRows(connection, "SELECT DISTINCT Repo FROM DeploymentUnits WHERE Workload = 'service'", null, cancellationToken))
+            .Select(r => RowReader.Text(r, "Repo")).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return [.. rows.Select(r =>
         {
             var name = RowReader.Text(r, "Name");
             var gaps = RepoGapFinder.Find(
                 RowReader.Number(r, "HasReadme") == 1, (int)RowReader.Number(r, "HostingCount"), (int)RowReader.Number(r, "EndpointCount"),
-                unresolvedByRepo.GetValueOrDefault(name), IsUiName(name), name.StartsWith("db-", StringComparison.OrdinalIgnoreCase));
+                unresolvedByRepo.GetValueOrDefault(name), IsUiName(name), name.StartsWith("db-", StringComparison.OrdinalIgnoreCase), services.Contains(name));
             return new RepoGaps(name, gaps);
         })];
     }
@@ -326,7 +328,7 @@ public sealed class SqliteCatalogueReader(SqliteConnectionFactory connections, P
         var unresolved = whole.ServiceLinks.Count(l => l.TargetRepo is null && ServiceUrl.ShouldMatchARepo(l.Url, naming));
         var gaps = RepoGapFinder.Find(
             !string.IsNullOrWhiteSpace(whole.Summary.ReadmeSummary), whole.Hosting.Count, whole.Endpoints.Count, unresolved,
-            IsUiName(name), name.StartsWith("db-", StringComparison.OrdinalIgnoreCase));
+            IsUiName(name), name.StartsWith("db-", StringComparison.OrdinalIgnoreCase), whole.Units.Any(u => u.Unit.Workload == "service"));
         var contributors = (await QueryRows(connection, "SELECT Repo, Name, Commits, RecentCommits, LastCommit FROM Contributors WHERE Repo = @name ORDER BY Rank", new { name }, ct))
             .Select(r => r.ToContributorFact())
             .ToList();
