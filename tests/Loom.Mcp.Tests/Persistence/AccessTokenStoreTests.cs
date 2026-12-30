@@ -93,6 +93,33 @@ public sealed class AccessTokenStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_deleted_token_is_gone_and_only_its_owner_can_delete_it()
+    {
+        var made = await _store.CreateAsync("ann@example.com", "n", TimeSpan.FromDays(30), TestContext.Current.CancellationToken);
+
+        var byOther = await _store.DeleteAsync("bob@example.com", made.Info.Id, TestContext.Current.CancellationToken);
+        var stillWorks = await _store.FindActiveAsync(made.Value, TestContext.Current.CancellationToken);
+        var byOwner = await _store.DeleteAsync("ANN@example.com", made.Info.Id, TestContext.Current.CancellationToken);
+        var after = await _store.FindActiveAsync(made.Value, TestContext.Current.CancellationToken);
+        var list = await _store.ListAsync("ann@example.com", TestContext.Current.CancellationToken);
+
+        byOther.Should().BeFalse();
+        stillWorks.Should().NotBeNull();
+        byOwner.Should().BeTrue();
+        after.Should().BeNull();
+        list.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_revoked_token_can_still_be_deleted()
+    {
+        var made = await _store.CreateAsync("ann@example.com", "n", TimeSpan.FromDays(30), TestContext.Current.CancellationToken);
+        await _store.RevokeAsync("ann@example.com", made.Info.Id, TestContext.Current.CancellationToken);
+
+        (await _store.DeleteAsync("ann@example.com", made.Info.Id, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Listing_shows_only_the_owners_tokens_newest_first_with_last_use()
     {
         var first = await _store.CreateAsync("ann@example.com", "first", TimeSpan.FromDays(30), TestContext.Current.CancellationToken);

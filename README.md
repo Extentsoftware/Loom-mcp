@@ -478,7 +478,7 @@ the app's identity, which needs `get` on secrets). `AzureAdB2C:AgentClientId` is
 For agents, scripts and CI that cannot take part in the provider's sign-in, a signed-in user can make a token on the **Access tokens** page (`/tokens`) and give it to the agent as a bearer token.
 
 - A token looks like `loom_pat_...` (256 random bits). It is shown once. Only a SHA-256 hash and the first characters are stored, in the same SQLite file as the catalogue (table `AccessTokens`).
-- It acts as its owner on `/mcp` only. It does not open the web pages, so a stolen token cannot make more tokens. It needs the same `Auth:AllowedEmailDomains` and `Auth:Permission` as a sign-in would, and it can be revoked on the page by its owner.
+- It acts as its owner on `/mcp` only. It does not open the web pages, so a stolen token cannot make more tokens. It needs the same `Auth:AllowedEmailDomains` and `Auth:Permission` as a sign-in would, and its owner can revoke or delete it on the page, which shows each user only their own tokens. Revoking stops it working and keeps the record; deleting removes the record too.
 - It expires after 30, 90 or 365 days (`Auth:PersonalTokenMaxDays` caps this, default 365). A user may hold 20 active tokens. The page shows when each was last used.
 - `Auth:PersonalTokens` (default `true`) turns the feature off. Sign-in must be on, because a token is tied to the signed-in user's email address.
 - Treat a token like a password: the catalogue names repos, endpoints, database objects and secret names. Revoke it if it leaks. The `loom_pat_` prefix lets secret scanners find it.

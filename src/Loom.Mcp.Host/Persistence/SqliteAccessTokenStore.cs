@@ -43,6 +43,14 @@ public sealed class SqliteAccessTokenStore(SqliteConnectionFactory connections, 
         return changed > 0;
     }
 
+    public async Task<bool> DeleteAsync(string owner, string id, CancellationToken cancellationToken)
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        var changed = await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM AccessTokens WHERE Id = @id AND Owner = @owner COLLATE NOCASE", new { id, owner }, cancellationToken: cancellationToken));
+        return changed > 0;
+    }
+
     public async Task<AccessTokenInfo?> FindActiveAsync(string tokenValue, CancellationToken cancellationToken)
     {
         if (!AccessTokenFormat.LooksLikeToken(tokenValue))

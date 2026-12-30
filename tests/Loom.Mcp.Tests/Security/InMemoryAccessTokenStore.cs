@@ -31,6 +31,12 @@ internal sealed class InMemoryAccessTokenStore : IAccessTokenStore
         return Task.FromResult(true);
     }
 
+    public Task<bool> DeleteAsync(string owner, string id, CancellationToken cancellationToken)
+    {
+        var entry = _tokens.FirstOrDefault(t => t.Value.Token.Info.Id == id && t.Value.Token.Info.Owner == owner);
+        return Task.FromResult(entry.Key is not null && _tokens.Remove(entry.Key));
+    }
+
     public Task<AccessTokenInfo?> FindActiveAsync(string tokenValue, CancellationToken cancellationToken) =>
         Task.FromResult(_tokens.TryGetValue(tokenValue, out var entry) && !entry.Revoked && entry.Token.Info.IsActive(DateTimeOffset.UtcNow) ? entry.Token.Info : null);
 }
