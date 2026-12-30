@@ -206,7 +206,7 @@ The repo page has a Deployment dropdown (and `catalogue_get_repo` a `unit` argum
 
 The host also serves a Blazor Server UI at its root (for example `http://localhost:5180/`, which opens the Chat page; the repo list is at `/repos`):
 
-- **Repos** (`/repos`): search and filter by hosting; click a repo for its detail page, with owners, recent contributors and a diagram of what it connects to.
+- **Repos** (`/repos`): search and filter by hosting; click a repo for its detail page, with owners, recent contributors, a History section (merged work by ticket, and the other repos changed under each) and a diagram of what it connects to.
 - **Service Bus** (`/bus`), **Database** (`/database`), **Endpoints** (`/endpoints`): filterable views of the same data the MCP tools return.
 - **Scan** (`/scan`): start a rescan, watch progress (repos done, failures, elapsed) and cancel it. A scan replaces the stored catalogue only when it finishes, so a cancelled or failed scan keeps the previous one. Scheduled scans show up here too.
 - **Chat** (`/`): an agent (Microsoft Agent Framework) over the model you choose (see below) that answers by calling this server's own MCP tools. Replies are Markdown (raw HTML is dropped, only http/https/mailto/relative links survive) and ` ```mermaid ` blocks are drawn once the reply finishes.

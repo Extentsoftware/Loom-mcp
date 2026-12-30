@@ -1,0 +1,113 @@
+@using System.Globalization
+@inject ICatalogueReader Reader
+
+<MudText Typo="Typo.h6" Class="mt-4" GutterBottom="true">History</MudText>
+@if (_report is null)
+{
+    <MudText Class="muted">Reading history…</MudText>
+}
+else
+{
+    @if (_partial)
+    {
+        <MudText Class="muted small">This repo's history could not be read in full.</MudText>
+    }
+    @if (_report.Tickets.Count > 0)
+    {
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead><tr><th>Ticket</th><th>Merged work dated</th><th>Commits</th><th>Changes, newest first</th><th>Also changed in</th></tr></thead>
+            <tbody>
+            @foreach (var ticket in _report.Tickets)
+            {
+                <tr>
+                    <td class="mono">@ticket.Ticket@if (ticket.Broad) { <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" title="Five or more repos, so likely the same change made in each">broad</MudChip> }</td>
+                    <td class="muted" style="white-space:nowrap">@Dates(ticket)</td>
+                    <td>@ticket.Commits</td>
+                    <td>
+                        @Line(ticket.Changes[0])
+                        @if (ticket.Changes.Count > 1)
+                        {
+                            <details>
+                                <summary class="muted small">@(ticket.Commits - 1) more</summary>
+                                @foreach (var change in ticket.Changes.Skip(1))
+                                {
+                                    <div>@Line(change)</div>
+                                }
+                                @if (ticket.Commits > ticket.Changes.Count)
+                                {
+                                    <div class="muted small">The newest @ticket.Changes.Count are shown.</div>
+                                }
+                            </details>
+                        }
+                    </td>
+                    <td>
+                        @foreach (var other in ticket.OtherRepos)
+                        {
+                            <div><MudLink Href="@($"repo/{Uri.EscapeDataString(other)}")">@other</MudLink></div>
+                        }
+                        @if (ticket.OtherReposOmitted > 0)
+                        {
+                            <div class="muted small">and @ticket.OtherReposOmitted more</div>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    }
+    else if (_report.UnticketedCommits == 0 && !_partial)
+    {
+        <MudText Class="muted">No merged commits in the last 12 months, or the repo has not been scanned since this was added.</MudText>
+    }
+    @if (_report.TicketsOmitted > 0)
+    {
+        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ShowMoreAsync">Show more (@_report.TicketsOmitted older)</MudButton>
+    }
+    @if (_report.UnticketedCommits > 0)
+    {
+        <MudText Class="muted small">@(_report.UnticketedCommits == 1 ? "1 merged commit names no ticket." : $"{_report.UnticketedCommits} merged commits name no ticket.")</MudText>
+    }
+    <MudText Class="muted small">From the default branch at the last scan. Dates are commit dates. Changing under the same ticket does not mean one repo depends on another.</MudText>
+}
+
+@code {
+    private const int Page = 20;
+
+    private HistoryReport? _report;
+    private bool _partial;
+    private int _limit = Page;
+
+    [Parameter]
+    public string Repo { get; set; } = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _report = null;
+        _limit = Page;
+        await LoadAsync();
+    }
+
+    private async Task ShowMoreAsync()
+    {
+        _limit += Page;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var entries = await Reader.GetHistoryAsync(Repo, null, null, CancellationToken.None);
+        var ticketRepos = await Reader.GetTicketReposAsync(Repo, null, CancellationToken.None);
+        _partial = (await Reader.GetReposWithPartialHistoryAsync(CancellationToken.None)).Contains(Repo);
+        _report = HistoryBuilder.ForRepo(Repo, entries, ticketRepos, _limit);
+    }
+
+    private static string Line(HistoryCommit change) => $"{change.Subject} ({change.Author})";
+
+    private static string Dates(TicketHistory ticket)
+    {
+        var (first, last) = (Day(ticket.First), Day(ticket.Last));
+        return first == last ? last : $"{first} to {last}";
+    }
+
+    private static string Day(DateTimeOffset at) => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
