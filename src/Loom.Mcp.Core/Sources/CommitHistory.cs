@@ -6,5 +6,5 @@ namespace Loom.Mcp.Core.Sources;
 public sealed record CommitHistory(IReadOnlyList<CommitFact> Commits, bool Capped = false)
 {
     /// <summary>The most commits a source reads for one repo.</summary>
-    public const int Limit = 1000;
+    public const int Limit = 2000;
 }

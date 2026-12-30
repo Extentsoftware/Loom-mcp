@@ -15,9 +15,9 @@ public static class CommitJson
         {
             var merge = item.TryGetProperty("parents", out var parents) && parents.GetArrayLength() > 1;
             var bot = item.TryGetProperty("author", out var user) && user.ValueKind == JsonValueKind.Object && Text(user, "type") == "Bot";
-            if (!merge && !bot && item.TryGetProperty("commit", out var commit) && Author(commit) is { } fact)
+            if (!bot && item.TryGetProperty("commit", out var commit) && Author(commit) is { } fact)
             {
-                commits.Add(fact);
+                commits.Add(fact with { Sha = Text(item, "sha") ?? string.Empty, Message = Text(commit, "message") ?? string.Empty, IsMerge = merge, CommittedAt = Committed(commit) });
             }
         }
 
@@ -37,9 +37,9 @@ public static class CommitJson
             var merge = comment.StartsWith("Merge branch", StringComparison.Ordinal)
                 || comment.StartsWith("Merge remote-tracking", StringComparison.Ordinal)
                 || comment.StartsWith("Merge pull request", StringComparison.Ordinal);
-            if (!merge && Author(item) is { } fact)
+            if (Author(item) is { } fact)
             {
-                commits.Add(fact);
+                commits.Add(fact with { Sha = Text(item, "commitId") ?? string.Empty, Message = comment, IsMerge = merge, CommittedAt = Committed(item) });
             }
         }
 
@@ -51,6 +51,12 @@ public static class CommitJson
         && Text(author, "name") is { Length: > 0 } name
         && DateTimeOffset.TryParse(Text(author, "date"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
             ? new CommitFact(name, Text(author, "email"), at)
+            : null;
+
+    private static DateTimeOffset? Committed(JsonElement commit) =>
+        commit.TryGetProperty("committer", out var committer) && committer.ValueKind == JsonValueKind.Object
+        && DateTimeOffset.TryParse(Text(committer, "date"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+            ? at
             : null;
 
     private static string? Text(JsonElement element, string name) =>

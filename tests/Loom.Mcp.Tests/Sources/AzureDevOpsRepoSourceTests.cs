@@ -41,6 +41,23 @@ public class AzureDevOpsRepoSourceTests
     }
 
     [Fact]
+    public async Task History_is_read_from_the_default_branch_so_only_merged_work_is_seen()
+    {
+        var asked = new List<Uri>();
+        var handler = new ScriptedHandler(r =>
+        {
+            asked.Add(r.RequestUri!);
+            var body = r.RequestUri!.AbsolutePath.EndsWith("repositories", StringComparison.Ordinal) ? RepoList : """{"count":0,"value":[]}""";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+
+        var handles = await Source(handler).ListAsync(TestContext.Current.CancellationToken);
+        await handles.Single().History!(DateTimeOffset.UtcNow.AddDays(-1), TestContext.Current.CancellationToken);
+
+        asked[^1].PathAndQuery.Should().Contain("searchCriteria.itemVersion.version=master");
+    }
+
+    [Fact]
     public async Task Lists_enabled_repos_and_downloads_one_as_files()
     {
         var handler = new ScriptedHandler(r => r.RequestUri!.AbsolutePath.EndsWith("repositories", StringComparison.Ordinal)

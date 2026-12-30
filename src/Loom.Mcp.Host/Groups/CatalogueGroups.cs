@@ -164,7 +164,7 @@ public sealed partial class CatalogueGroups
             reader, new SqliteReadmeBriefStore(connections), new SqliteRepoPurposeStore(connections),
             services.GetRequiredService<IRepoPurposeWriter>(), services.GetRequiredService<ILogger<RepoOverviewService>>());
         var scans = new CatalogueScanService(
-            new RepoScanner(extractors, naming), source, new SqliteCatalogueWriter(connections), new ScanMonitor(), briefs, overviews, plugins, stamp,
+            new RepoScanner(extractors, naming, TicketKeys.ParsePrefixes(options.Value.TicketPrefixes)), source, new SqliteCatalogueWriter(connections), new ScanMonitor(), briefs, overviews, plugins, stamp,
             services.GetRequiredService<IHostApplicationLifetime>(), services.GetRequiredService<ILogger<CatalogueScanService>>(),
             summariseReadmes: !untrusted);
         var pipelines = new ProjectPipelineStatusSource(options, reader, PipelineReaders.From(services));

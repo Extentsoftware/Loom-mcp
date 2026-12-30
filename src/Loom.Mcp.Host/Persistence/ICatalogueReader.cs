@@ -24,6 +24,15 @@ public interface ICatalogueReader
     /// <summary>Contributor names as the commits have them, before aliases are applied.</summary>
     Task<IReadOnlyList<string>> GetContributorNamesAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Merged commits, newest first, once for each ticket they name. A ticket gives its commits in every repo, or in
+    /// <paramref name="repo"/> only when that is given too.
+    /// </summary>
+    Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(string? repo, string? ticket, DateTimeOffset? since, CancellationToken cancellationToken);
+
+    /// <summary>For each ticket named in a repo, every repo that names it since the date, or ever when there is none.</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetTicketReposAsync(string repo, DateTimeOffset? since, CancellationToken cancellationToken);
+
     /// <summary>Repos whose commit history could not be read, or only in part.</summary>
     Task<IReadOnlySet<string>> GetReposWithPartialHistoryAsync(CancellationToken cancellationToken);
 

@@ -68,6 +68,34 @@ public sealed class SqliteCatalogueTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Keeps_history_by_ticket_and_replaces_it_on_the_next_scan()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var at = new DateTimeOffset(2026, 5, 1, 10, 30, 0, TimeSpan.FromHours(1));
+        var scan = TwoRepos();
+        scan.Repos[0].History.Add(new HistoryFact("a1", at, "Sam", "VEL-1 and ATS-2", ["VEL-1", "ATS-2"]));
+        scan.Repos[0].History.Add(new HistoryFact("a2", at.AddDays(1), "Sam", "tidy", []));
+        scan.Repos[1].History.Add(new HistoryFact("b1", at, "Kit", "VEL-1 other side", ["VEL-1"]));
+        await SaveAsync(scan);
+
+        var goals = await _reader.GetHistoryAsync("GOALS-API", null, null, ct);
+        var ticket = await _reader.GetHistoryAsync(null, "VEL-1", null, ct);
+        var recent = await _reader.GetHistoryAsync("goals-api", null, at.AddHours(1), ct);
+        var others = await _reader.GetTicketReposAsync("goals-api", null, ct);
+
+        goals.Select(e => (e.Sha, e.Ticket)).Should().Equal(("a2", null), ("a1", "ATS-2"), ("a1", "VEL-1"));
+        goals[2].At.Should().Be(at);
+        ticket.Select(e => e.Repo).Should().BeEquivalentTo("goals-api", "language-api");
+        recent.Should().ContainSingle().Which.Sha.Should().Be("a2");
+        others["VEL-1"].Should().Equal("goals-api", "language-api");
+        others["ATS-2"].Should().Equal("goals-api");
+
+        await SaveAsync(TwoRepos());
+        (await _reader.GetHistoryAsync("goals-api", null, null, ct)).Should().BeEmpty();
+        (await _reader.GetTicketReposAsync("goals-api", null, ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Keeps_contributors_in_rank_order_and_the_history_note_apart_from_the_rest()
     {
         var scan = TwoRepos();

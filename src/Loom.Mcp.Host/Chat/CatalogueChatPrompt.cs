@@ -54,7 +54,8 @@ public static class CatalogueChatPrompt
           catalogue_trace_flow. For a tour of an area use catalogue_list_systems. For two repos use catalogue_compare_repos.
         - Say how sure you are. Mark anything inferred as probable, and when a repo has gaps (catalogue_get_gaps, or the
           gaps in catalogue_get_repo) tell the reader to double-check that part.
-        - catalogue_get_recent_changes shows what changed between scans.
+        - catalogue_get_recent_changes shows what changed between scans. For what was merged to a repo, or everything done
+          under a ticket, use catalogue_get_history. A shared ticket does not prove that one repo depends on another.
         - For "what is deployed where" use catalogue_get_pipeline_status. For "can I promote X to the next stage" use
           catalogue_get_promotion_readiness and list what must be deployed or promoted first, in dependency order, with the
           reason for each. These read live pipeline data and never start a deployment; say so if asked to deploy. If the

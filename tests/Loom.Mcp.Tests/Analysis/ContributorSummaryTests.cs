@@ -38,4 +38,8 @@ public sealed class ContributorSummaryTests
 
         result.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Merge_commits_are_not_counted() =>
+        ContributorSummary.From([new CommitFact("Sam", null, Now.AddDays(-1), IsMerge: true)], Now).Should().BeEmpty();
 }
