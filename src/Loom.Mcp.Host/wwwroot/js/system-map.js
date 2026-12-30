@@ -1,8 +1,8 @@
 // The 3D map of systems on the dashboard. It draws only when something changes: it does not move on its own.
 const palette = ['#8f6bff', '#ff4fa3', '#36a3ff', '#3ddc97', '#ff9f43', '#d86bff', '#ffd166', '#4fd8e0', '#ff7a7a', '#9be15d'];
 const teamShown = 6;
-const namedDots = 40;
 const tau = Math.PI * 2;
+const nameFont = '700 30px system-ui, sans-serif';
 
 export function mount(root, map) {
   const canvas = root.querySelector('canvas');
@@ -54,11 +54,11 @@ export function mount(root, map) {
       const c = at['s:' + s.name];
       const team = teams.get(s.name);
       // The chosen person always appears, even in a team too big to draw in full.
-      const drawn = team.slice(0, teamShown);
+      const drawn = team.slice(0, s.name === chosen && !person ? team.length : teamShown);
       if (person && team.includes(person) && !drawn.includes(person)) drawn[drawn.length - 1] = person;
       drawn.forEach((name, i) => {
         const angle = i * tau / drawn.length + systems.size + s.name.length;
-        const d = 0.17 * c.r;
+        const d = (s.name === chosen ? 0.34 + (i % 2) * 0.12 : 0.24) * c.r;
         const p = name === person
           ? { x: 0, y: 0, z: 0, a: 1, r: 3.4 }
           : { x: c.x + Math.cos(angle) * d, y: c.y + Math.sin(angle) * d * 0.75, z: c.z + Math.sin(angle * 2 + 1) * d * 0.8, a: c.a, r: 1 };
@@ -144,6 +144,62 @@ export function mount(root, map) {
     if (move) schedule();
   }
 
+  function radius(s, p, f) {
+    return (34 + Math.sqrt(s.links / mostLinks) * 50) * f * p.r;
+  }
+
+  // Where each name is written: beside its system, then nudged until no name covers another or a sphere.
+  function placeNames(q) {
+    g.font = nameFont;
+    const names = [], fixed = [];
+    for (const key in nodes) {
+      const p = nodes[key], at = q[key];
+      if (key[0] === 's') {
+        if (p.a <= 0.5) continue;
+        const s = systems.get(key.slice(2)), R = radius(s, p, at.f);
+        fixed.push({ x: at.x, y: at.y + 20, w: R * 2 + 20, h: R * 2 + 56 });
+        continue;
+      }
+      const [system, name] = key.slice(2).split('|');
+      if (name === person || p.a <= 0.5) continue;
+      const text = shortName(name);
+      const dim = chosen && chosen !== system ? 0.25 : 1;
+      const alpha = p.a * dim * Math.max(0.6, Math.min(1, 0.8 + at.z * 0.4));
+      names.push({ system, name, text, alpha, x: at.x, y: at.y, w: g.measureText(text).width + 12, h: 36 });
+    }
+
+    const apart = (a, b, share) => {
+      const overX = (a.w + b.w) / 2 - Math.abs(a.x - b.x), overY = (a.h + b.h) / 2 - Math.abs(a.y - b.y);
+      if (overX <= 0 || overY <= 0) return false;
+      // Move the shorter way out.
+      if (overY <= overX) {
+        const step = (a.y < b.y ? -1 : 1) * overY * share;
+        a.y += step;
+        if (share < 1) b.y -= step;
+      } else {
+        const step = (a.x < b.x ? -1 : 1) * overX * share;
+        a.x += step;
+        if (share < 1) b.x -= step;
+      }
+      return true;
+    };
+
+    // Names that are faded out of the way do not push the others.
+    const solid = names.filter((n) => n.alpha > 0.4);
+    for (let pass = 0; pass < 60; pass++) {
+      let moved = false;
+      for (let i = 0; i < solid.length; i++) {
+        const a = solid[i];
+        for (let j = i + 1; j < solid.length; j++) moved = apart(a, solid[j], 0.5) || moved;
+        for (const box of fixed) moved = apart(a, box, 1) || moved;
+        a.x = Math.max(a.w / 2, Math.min(W - a.w / 2, a.x));
+        a.y = Math.max(a.h / 2, Math.min(H - a.h / 2, a.y));
+      }
+      if (!moved) break;
+    }
+    return names;
+  }
+
   function draw() {
     const cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(tilt), st = Math.sin(tilt);
     const project = (p) => {
@@ -185,15 +241,23 @@ export function mount(root, map) {
       }
     }
 
+    const names = placeNames(q);
+    for (const n of names) {
+      const S = q['s:' + n.system];
+      g.globalAlpha = n.name === hover ? 0.9 : n.alpha * 0.35;
+      g.strokeStyle = n.name === hover ? '#ff6fb8' : systems.get(n.system).colour;
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(S.x, S.y); g.lineTo(n.x, n.y); g.stroke();
+    }
+
     hits = [];
-    const dots = Object.keys(nodes).filter((k) => k[0] === 'p' && nodes[k].a > 0.5).length;
     let drawnMe = false;
     for (const key of Object.keys(nodes).sort((a, b) => q[a].z - q[b].z)) {
       const p = nodes[key], at = q[key], f = at.f;
       if (p.a <= 0.01) continue;
       if (key[0] === 's') {
         const s = systems.get(key.slice(2));
-        const R = (34 + Math.sqrt(s.links / mostLinks) * 50) * f * p.r;
+        const R = radius(s, p, f);
         const alpha = p.a * near(at.z) * (chosen && !neighbours.has(s.name) ? 0.3 : 1);
         // A solid backing, so links do not show through a far sphere.
         g.globalAlpha = p.a; g.fillStyle = '#10052f'; g.beginPath(); g.arc(at.x, at.y, R, 0, tau); g.fill();
@@ -203,32 +267,33 @@ export function mount(root, map) {
         g.fillStyle = ball; g.shadowColor = s.colour; g.shadowBlur = 45 * f;
         g.beginPath(); g.arc(at.x, at.y, R, 0, tau); g.fill(); g.shadowBlur = 0;
         const more = teams.get(s.name).length - teamShown;
-        const label = more > 0 ? `${s.name} (+${more} people)` : s.name;
-        g.font = `900 ${Math.round(30 * f * Math.min(1.2, p.r))}px system-ui, sans-serif`;
+        const label = more > 0 && (chosen !== s.name || person) ? `${s.name} (+${more} people)` : s.name;
+        g.font = `900 ${Math.round(36 * f * Math.min(1.2, p.r))}px system-ui, sans-serif`;
         g.lineWidth = 7; g.strokeStyle = '#10052f'; g.strokeText(label, at.x, at.y + R + 24 * f);
         g.fillStyle = '#ffffff'; g.fillText(label, at.x, at.y + R + 24 * f);
         if (p.a > 0.5) hits.push({ x: at.x, y: at.y, r: R, system: s.name });
       } else {
-        const [system, name] = key.slice(2).split('|');
-        const me = name === person;
-        if (me && drawnMe && !move) continue;
-        const lit = me || hover === name, R = 13 * f * p.r;
-        g.globalAlpha = lit ? 1 : p.a * near(at.z) * (chosen && chosen !== system ? 0.25 : 0.95);
-        g.fillStyle = lit ? '#ffffff' : '#e9e2ff';
-        g.shadowColor = lit ? '#ff6fb8' : '#ffffff'; g.shadowBlur = lit ? 36 : 12;
+        const name = key.slice(key.indexOf('|') + 1);
+        if (name !== person || (drawnMe && !move)) continue;
+        drawnMe = true;
+        const R = 13 * f * p.r;
+        g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.shadowColor = '#ff6fb8'; g.shadowBlur = 36;
         g.beginPath(); g.arc(at.x, at.y, R, 0, tau); g.fill(); g.shadowBlur = 0;
-        if (me) {
-          drawnMe = true;
-          g.fillStyle = '#280071'; g.font = `900 ${Math.round(R * 0.8)}px system-ui, sans-serif`;
-          g.fillText(name.split(' ').map((w) => w[0]).join('').slice(0, 3), at.x, at.y + 2);
-          g.font = '900 34px system-ui, sans-serif'; g.fillStyle = '#ffffff'; g.fillText(name, at.x, at.y + R + 30);
-        } else if (p.a > 0.5 && (lit || dots <= namedDots)) {
-          g.font = `${lit ? '900 26px' : '700 20px'} system-ui, sans-serif`;
-          g.lineWidth = 5; g.strokeStyle = '#10052f';
-          g.strokeText(shortName(name), at.x, at.y - R - 14); g.fillText(shortName(name), at.x, at.y - R - 14);
-        }
-        if (p.a > 0.5) hits.push({ x: at.x, y: at.y, r: Math.max(R + 10, 26), person: name });
+        g.fillStyle = '#280071'; g.font = `900 ${Math.round(R * 0.8)}px system-ui, sans-serif`;
+        g.fillText(name.split(' ').map((w) => w[0]).join('').slice(0, 3), at.x, at.y + 2);
+        g.font = '900 34px system-ui, sans-serif'; g.fillStyle = '#ffffff'; g.fillText(name, at.x, at.y + R + 30);
+        hits.push({ x: at.x, y: at.y, r: R + 10, person: name });
       }
+    }
+
+    // Names go on last, so no sphere or line runs over them.
+    for (const n of names) {
+      const lit = hover === n.name;
+      g.globalAlpha = lit ? 1 : n.alpha;
+      g.font = nameFont;
+      g.lineWidth = 7; g.strokeStyle = '#10052f'; g.strokeText(n.text, n.x, n.y);
+      g.fillStyle = lit ? '#ff9fd0' : '#e9e2ff'; g.fillText(n.text, n.x, n.y);
+      hits.push({ x: n.x, y: n.y, w: n.w, h: n.h, person: n.name });
     }
 
     g.globalAlpha = 1;
@@ -242,7 +307,8 @@ export function mount(root, map) {
   function under(e) {
     const box = canvas.getBoundingClientRect();
     const x = (e.clientX - box.left) * W / box.width, y = (e.clientY - box.top) * H / box.height;
-    const found = hits.filter((h) => Math.hypot(h.x - x, h.y - y) <= h.r).reverse();
+    const covers = (h) => h.r ? Math.hypot(h.x - x, h.y - y) <= h.r : Math.abs(h.x - x) <= h.w / 2 && Math.abs(h.y - y) <= h.h / 2;
+    const found = hits.filter(covers).reverse();
     return found.find((h) => h.person) ?? found[0] ?? null;
   }
 

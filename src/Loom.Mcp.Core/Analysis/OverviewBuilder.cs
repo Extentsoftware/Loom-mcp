@@ -12,15 +12,17 @@ public static class OverviewBuilder
 
     public static DashboardOverview Build(
         DashboardSummary summary, IReadOnlyList<ActivityCommit> activity,
-        IReadOnlySet<string> withoutReadme, DateTimeOffset now)
+        IReadOnlySet<string> withoutReadme, DateTimeOffset now, IReadOnlySet<string>? excluded = null)
     {
-        var byRepo = activity.GroupBy(c => c.Repo, StringComparer.OrdinalIgnoreCase)
+        bool Included(string repo) => excluded?.Contains(repo) != true;
+        var byRepo = activity.Where(c => Included(c.Repo)).GroupBy(c => c.Repo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var recent = byRepo.ToDictionary(p => p.Key, p => Commits(p.Value, now.AddDays(-BusyDays)), StringComparer.OrdinalIgnoreCase);
-        var callers = summary.MostCalled.ToDictionary(i => i.Name, i => i.Count, StringComparer.OrdinalIgnoreCase);
+        var called = summary.MostCalled.Where(i => Included(i.Name)).ToList();
+        var callers = called.ToDictionary(i => i.Name, i => i.Count, StringComparer.OrdinalIgnoreCase);
         var signs = Signs(summary, withoutReadme);
 
-        var atRisk = summary.MostCalled
+        var atRisk = called
             .Where(i => i.Count >= DependedOnCallers && signs.ContainsKey(i.Name))
             .Select(i => new RiskRepo(i.Name, i.Count, signs[i.Name]))
             .OrderByDescending(r => r.Signs.Count(s => s.Strong))
@@ -31,7 +33,7 @@ public static class OverviewBuilder
 
         return new DashboardOverview(
             recent.Count(p => p.Value > 0),
-            summary.QuietRepos.Count,
+            summary.QuietRepos.Count(Included),
             Hotspots(byRepo, now),
             atRisk,
             Chart(callers, recent, signs));

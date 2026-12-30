@@ -5,7 +5,8 @@ public static class SystemMapBuilder
 {
     public const int ShownSystems = 10;
 
-    public static SystemMap Build(EstateData estate, IReadOnlyList<ActivityCommit> activity, DateTimeOffset now, PlatformNaming? naming = null)
+    public static SystemMap Build(EstateData estate, IReadOnlyList<ActivityCommit> activity, DateTimeOffset now,
+        PlatformNaming? naming = null, IReadOnlySet<string>? excluded = null)
     {
         // One caller configured in several settings files is still one link.
         var distinct = estate with { Links = [.. estate.Links.DistinctBy(l => (l.Repo, l.TargetRepo))] };
@@ -25,7 +26,7 @@ public static class SystemMapBuilder
             .ToDictionary(p => p.Repo, p => p.System, StringComparer.OrdinalIgnoreCase);
         var since = now.AddDays(-OverviewBuilder.BusyDays);
         var people = activity
-            .Where(c => c.At >= since && c.Author.Length > 0 && systemOf.ContainsKey(c.Repo))
+            .Where(c => c.At >= since && c.Author.Length > 0 && systemOf.ContainsKey(c.Repo) && excluded?.Contains(c.Repo) != true)
             .GroupBy(c => c.Author, StringComparer.OrdinalIgnoreCase)
             .Select(g => new MapPerson(g.Key, [.. g.Select(c => systemOf[c.Repo]).Distinct().Order(StringComparer.OrdinalIgnoreCase)]))
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)

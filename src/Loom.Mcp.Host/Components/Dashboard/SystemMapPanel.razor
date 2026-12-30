@@ -49,7 +49,7 @@
     {
         if (firstRender && Map.Systems.Count > 0)
         {
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/system-map.js?v=2");
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/system-map.js?v=3");
             _view = await _module.InvokeAsync<IJSObjectReference>("mount", _root, Map);
         }
     }

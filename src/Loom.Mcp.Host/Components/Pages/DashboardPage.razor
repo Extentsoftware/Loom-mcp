@@ -4,6 +4,7 @@
 @inject Loom.Mcp.Host.Discovery.DiscoveryStamp Stamp
 @inject PlatformNaming Naming
 @inject TimeProvider Clock
+@inject IConfiguration Configuration
 
 <div class="dash">
     <div class="dash-head">
@@ -52,7 +53,7 @@
                                  BehindPackages="_summary.MajorBehindPackages.Count" OneEndedChannels="OneEnded" MostCalled="_summary.MostCalled" MostShared="_summary.MostSharedTables" />
                     break;
                 case 3:
-                    <ActivityPanel Overview="_overview!" HasHistory="_summary.HasHistory" />
+                    <ActivityPanel Overview="_overview!" HasHistory="_summary.HasHistory" LeftOut="_leftOut" />
                     break;
                 default:
                     <SystemMapPanel Map="_map!" />
@@ -71,6 +72,7 @@
     private ScanStatus? _status;
     private IReadOnlyList<string> _repos = [];
     private HashSet<string> _withGaps = [];
+    private int _leftOut;
 
     [SupplyParameterFromQuery(Name = "page")]
     public int? PageNumber { get; set; }
@@ -89,8 +91,10 @@
         var activity = await Reader.GetActivityAsync(now.AddDays(-ContributorSummary.PeriodDays), ct);
         _repos = estate.Repos;
         var summary = DashboardBuilder.Build(estate, await Reader.GetReposWithPartialHistoryAsync(ct));
-        _overview = OverviewBuilder.Build(summary, activity, await Reader.GetReposWithoutReadmeAsync(ct), now);
-        _map = SystemMapBuilder.Build(estate, activity, now, Naming);
+        var excluded = ActivityExclusions.Parse(Configuration[Loom.Mcp.Host.Settings.SettingCatalogue.ActivityExclusions]);
+        _leftOut = _repos.Count(excluded.Contains);
+        _overview = OverviewBuilder.Build(summary, activity, await Reader.GetReposWithoutReadmeAsync(ct), now, excluded);
+        _map = SystemMapBuilder.Build(estate, activity, now, Naming, excluded);
         _summary = summary;
     }
 
